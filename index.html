@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TITAN OVERDRIVE // NEON APOCALYPSE</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body, html { width: 100%; height: 100%; overflow: hidden; background: #03030a; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; display: none; }
+  .panel {
+    position: absolute; background: rgba(10, 12, 28, 0.72); backdrop-filter: blur(8px);
+    border: 1px solid rgba(0, 243, 255, 0.35); border-radius: 10px; padding: 12px 18px;
+    box-shadow: 0 0 20px rgba(0, 243, 255, 0.15);
+  }
+  #top-left { top: 20px; left: 20px; }
+  #top-right { top: 20px; right: 20px; text-align: right; }
+  .label { font-size: 11px; letter-spacing: 2px; color: #00f3ff; text-transform: uppercase; opacity: 0.8; }
+  .val { font-size: 32px; font-weight: 900; text-shadow: 0 0 12px rgba(0, 243, 255, 0.7); font-variant-numeric: tabular-nums; }
+  #combo-box { margin-top: 6px; color: #ff007f; font-weight: 900; font-size: 20px; text-shadow: 0 0 10px #ff007f; opacity: 0; transition: transform 0.1s; }
+
+  /* Bars */
+  .bar-wrap { width: 200px; height: 10px; background: rgba(255,255,255,0.1); border-radius: 5px; overflow: hidden; margin-top: 6px; }
+  #hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ff0055, #00f3ff); transition: width 0.15s; }
+  #dash-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ffaa00, #ffee00); }
+
+  /* Center Callouts */
+  #callout {
+    position: absolute; top: 24%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+    font-size: 46px; font-weight: 900; letter-spacing: 4px; text-transform: uppercase;
+    color: #fff; text-shadow: 0 0 25px #ff007f, 0 0 50px #00f3ff;
+    opacity: 0; pointer-events: none; transition: all 0.25s cubic-bezier(0.17, 0.89, 0.32, 1.49);
+  }
+
+  /* Controls Hint */
+  #controls-hint {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; letter-spacing: 1.5px; color: rgba(255,255,255,0.6);
+    background: rgba(0,0,0,0.5); padding: 6px 14px; border-radius: 20px;
+  }
+
+  /* Touch Controls */
+  #joystick-zone { position: absolute; bottom: 30px; left: 30px; width: 130px; height: 130px; pointer-events: auto; display: none; }
+  #joy-base { width: 100%; height: 100%; border-radius: 50%; border: 2px solid rgba(0,243,255,0.4); background: rgba(0,243,255,0.08); position: relative; }
+  #joy-stick { width: 50px; height: 50px; border-radius: 50%; background: #00f3ff; box-shadow: 0 0 15px #00f3ff; position: absolute; top: 40px; left: 40px; }
+  #mobile-btns { position: absolute; bottom: 35px; right: 30px; display: none; gap: 15px; pointer-events: auto; }
+  .m-btn {
+    width: 75px; height: 75px; border-radius: 50%; border: 2px solid #ff007f;
+    background: rgba(255, 0, 127, 0.25); color: #fff; font-weight: 900; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 0 20px rgba(255,0,127,0.4);
+  }
+  .m-btn.dash { border-color: #ffee00; background: rgba(255, 238, 0, 0.2); box-shadow: 0 0 20px rgba(255,238,0,0.4); }
+
+  /* Overlay Screens */
+  .screen {
+    position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(16,18,45,0.88), rgba(3,3,10,0.97));
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; z-index: 10;
+  }
+  h1 {
+    font-size: clamp(36px, 7vw, 76px); font-weight: 900; letter-spacing: 6px;
+    background: linear-gradient(90deg, #00f3ff, #ffffff, #ff007f); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 25px rgba(0, 243, 255, 0.5)); margin-bottom: 10px;
+  }
+  p.sub { max-width: 540px; color: #a8b2d1; font-size: 16px; line-height: 1.5; margin-bottom: 30px; }
+  button.cta {
+    padding: 16px 44px; font-size: 18px; font-weight: 900; letter-spacing: 3px; color: #03030a;
+    background: linear-gradient(90deg, #00f3ff, #00ffa3); border: none; border-radius: 50px;
+    cursor: pointer; box-shadow: 0 0 30px rgba(0, 243, 255, 0.6); transition: transform 0.15s, box-shadow 0.15s;
+  }
+  button.cta:hover { transform: scale(1.06); box-shadow: 0 0 45px rgba(0, 243, 255, 0.9); }
+  #stats-summary { margin: 20px 0 30px; font-size: 20px; line-height: 1.8; color: #00f3ff; }
+</style>
+</head>
+<body>
+
+<div id="start-screen" class="screen">
+  <h1>TITAN OVERDRIVE</h1>
+  <p class="sub">Pilot a 50-meter siege mech. Shatter skyscrapers into physics debris, vaporize defense drones, and chain combos before the reactor timer hits zero.</p>
+  <button class="cta" id="start-btn">ENGAGE REACTOR</button>
+</div>
+
+<div id="end-screen" class="screen" style="display:none;">
+  <h1 id="end-title">REACTOR DEPLETED</h1>
+  <div id="stats-summary"></div>
+  <button class="cta" id="restart-btn">REDEPLOY TITAN</button>
+</div>
+
+<div id="hud">
+  <div id="top-left" class="panel">
+    <div class="label">Destruction Score</div>
+    <div class="val" id="score-val">0</div>
+    <div id="combo-box">1X COMBO</div>
+  </div>
+
+  <div id="top-right" class="panel">
+    <div class="label">Reactor Time</div>
+    <div class="val" id="time-val">60.0</div>
+    <div class="label" style="margin-top:8px;">Hull Integrity</div>
+    <div class="bar-wrap"><div id="hp-bar"></div></div>
+    <div class="label" style="margin-top:8px;">Thruster Charge</div>
+    <div class="bar-wrap"><div id="dash-bar"></div></div>
+  </div>
+
+  <div id="callout">OVERDRIVE!</div>
+  <div id="controls-hint">WASD / Arrows: Move · Drag Mouse: Aim · SPACE / Click: Shockwave Smash · SHIFT: Hyper Dash</div>
+
+  <div id="joystick-zone"><div id="joy-base"><div id="joy-stick"></div></div></div>
+  <div id="mobile-btns">
+    <div class="m-btn dash" id="btn-dash">DASH</div>
+    <div class="m-btn" id="btn-smash">SMASH</div>
+  </div>
+</div>
+
+<script src="https://cloudflare.com"></script>
+<script>
+(() => {
+  // --- PROCEDURAL WEB AUDIO ENGINE ---
+  const AudioEngine = {
+    ctx: null,
+    init() {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    playSmash() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      // Sub bass drop
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+      gain.gain.setValueAtTime(0.5, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.45);
+
+      // White noise crunch
+      const bufSize = this.ctx.sampleRate * 0.35;
+      const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, now);
+      filter.frequency.exponentialRampToValueAtTime(150, now + 0.35);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.4, now);
+      nGain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+      noise.connect(filter); filter.connect(nGain); nGain.connect(this.ctx.destination);
+      noise.start(now);
+    },
+    playDash() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.25);
+    },
+    playHit() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(90, now);
+      osc.frequency.linearRampToValueAtTime(45, now + 0.15);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.15);
+    }
+  };
+
+  // --- SCENE & RENDERER SETUP ---
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x040510);
+  scene.fog = new THREE.FogExp2(0x040510, 0.0042);
+
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 600);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0x00f3ff, 0xff007f, 0.75);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+  dirLight.position.set(80, 140, 60);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  const d = 140;
+  dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  // Neon Grid Floor
+const gridHelper = new THREE.GridHelper(600, 60, 0x00f3ff, 0x161b3a);
+scene.add(gridHelper);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x060814, roughness: 0.7, metalness: 0.3 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+// --- BUILD ARTICULATED MECH ---
+const mech = new THREE.Group();
+const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e243b, metalness: 0.7, roughness: 0.25 });
+const glowCyan = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+const glowPink = new THREE.MeshBasicMaterial({ color: 0xff007f });
+// Torso
+const torso = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.5, 3.2), armorMat);
+torso.position.y = 6.5;
+torso.castShadow = true;
+mech.add(torso);
+// Visor
+const visor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.8, 0.5), glowCyan);
+visor.position.set(0, 7.6, 1.5);
+mech.add(visor);
+// Reactor Core
+const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.6, 16), glowPink);
+core.rotation.x = Math.PI / 2;
+core.position.set(0, 6.2, 1.5);
+mech.add(core);
+// Shoulder Cannons
+[-2.6, 2.6].forEach(x => {
+const pod = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 3.6), armorMat);
+pod.position.set(x, 8.6, 0.3);
+const tip = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.3), glowPink);
+tip.position.set(x, 8.6, 2.1);
+mech.add(pod, tip);
+});
+// Limbs
+const legL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.2, 1.6), armorMat);
+legL.position.set(-1.3, 2.1, 0);
+const legR = legL.clone();
+legR.position.x = 1.3;
+const armL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.0, 1.4), armorMat);
+armL.position.set(-2.9, 5.5, 0.5);
+const armR = armL.clone();
+armR.position.x = 2.9;
+mech.add(legL, legR, armL, armR);
+scene.add(mech);
+// Mech Point Light
+const mechLight = new THREE.PointLight(0x00f3ff, 2, 28);
+mechLight.position.set(0, 8, 2);
+mech.add(mechLight);
+// --- GAME STATE ---
+let state = {
+playing: false,
+score: 0,
+buildingsDestroyed: 0,
+combo: 1,
+comboTimer: 0,
+timeLeft: 60,
+hp: 100,
+dashCharge: 100,
+dashActive: 0,
+smashCooldown: 0,
+shake: 0,
+camYaw: 0,
+camPitch: 0.42
+};
+let buildings = [];
+let debris = [];
+let shockwaves = [];
+let drones = [];
+let lasers = [];
+const palette = [0x00f3ff, 0xff007f, 0x9d00ff, 0x00ffa3];
+function createBuilding(x, z) {
+const w = 8 + Math.random() * 10;
+const d = 8 + Math.random() * 10;
+const h = 16 + Math.random() * 38;
+const accent = palette[Math.floor(Math.random() * palette.length)];
+const group = new THREE.Group();
+const mat = new THREE.MeshStandardMaterial({
+color: 0x0d1226,
+metalness: 0.6,
+roughness: 0.3
+});
+const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+mesh.position.y = h / 2;
+mesh.castShadow = true;
+mesh.receiveShadow = true;
+group.add(mesh);
+// Neon trim strips
+const trimMat = new THREE.MeshBasicMaterial({ color: accent });
+const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.6, d + 0.3), trimMat);
+roofTrim.position.y = h;
+group.add(roofTrim);
+const midTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.4, d + 0.2), trimMat);
+midTrim.position.y = h * 0.5;
+group.add(midTrim);
+group.position.set(x, 0, z);
+scene.add(group);
+buildings.push({
+mesh: group,
+x, z, w, d, h,
+radius: Math.max(w, d) * 0.65,
+color: accent
+});
+}
+function populateCity() {
+buildings.forEach(b => scene.remove(b.mesh));
+buildings = [];
+for (let x = -220; x <= 220; x += 28) {
+for (let z = -220; z <= 220; z += 28) {
+if (Math.hypot(x, z) < 35) continue; // Spawn safe zone
+if (Math.random() > 0.22) {
+createBuilding(x + (Math.random() - 0.5) * 8, z + (Math.random() - 0.5) * 8);
+}
+}
+}
+}
+function spawnDebris(x, y, z, color, count = 14) {
+const geo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+const mat = new THREE.MeshBasicMaterial({ color });
+for (let i = 0; i < count; i++) {
+const m = new THREE.Mesh(geo, mat);
+m.position.set(x + (Math.random() - 0.5) * 6, y + Math.random() * 8, z + (Math.random() - 0.5) * 6);
+scene.add(m);
+debris.push({
+mesh: m,
+vx: (Math.random() - 0.5) * 34,
+vy: 10 + Math.random() * 26,
+vz: (Math.random() - 0.5) * 34,
+rx: (Math.random() - 0.5) * 10,
+ry: (Math.random() - 0.5) * 10,
+life: 1.6 + Math.random() * 0.8
+});
+}
+}
+function spawnShockwave(x, z, color = 0x00f3ff, maxScale = 24) {
+const geo = new THREE.RingGeometry(0.8, 1.5, 32);
+const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+const ring = new THREE.Mesh(geo, mat);
+ring.rotation.x = -Math.PI / 2;
+ring.position.set(x, 0.4, z);
+scene.add(ring);
+shockwaves.push({ mesh: ring, scale: 1, maxScale });
+}
+function spawnDrone() {
+const angle = Math.random() * Math.PI * 2;
+const dist = 70 + Math.random() * 40;
+const group = new THREE.Group();
+const body = new THREE.Mesh(new THREE.OctahedronGeometry(2.2), new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.8 }));
+const eye = new THREE.Mesh(new THREE.SphereGeometry(0.9), glowPink);
+eye.position.z = 1.6;
+group.add(body, eye);
+group.position.set(mech.position.x + Math.cos(angle) * dist, 9, mech.position.z + Math.sin(angle) * dist);
+scene.add(group);
+drones.push({ mesh: group, fireTimer: 1.5 + Math.random() * 2 });
+}
+// --- CALLOUT BANNER ---
+const calloutEl = document.getElementById('callout');
+let calloutTimeout;
+function triggerCallout(text) {
+calloutEl.textContent = text;
+calloutEl.style.opacity = '1';
+calloutEl.style.transform = 'translate(-50%, -50%) scale(1.05)';
+clearTimeout(calloutTimeout);
+calloutTimeout = setTimeout(() => {
+calloutEl.style.opacity = '0';
+calloutEl.style.transform = 'translate(-50%, -50%) scale(0.8)';
+}, 900);
+}
+// --- ACTIONS ---
+function performSmash() {
+if (!state.playing || state.smashCooldown > 0) return;
+state.smashCooldown = 0.42;
+state.shake = 1.3;
+AudioEngine.playSmash();
+const forward = new THREE.Vector3(Math.sin(mech.rotation.y), 0, Math.cos(mech.rotation.y));
+const impactPos = mech.position.clone().addScaledVector(forward, 6);
+spawnShockwave(impactPos.x, impactPos.z, 0x00f3ff, 26);
+// Arm slam animation
+armL.rotation.x = -1.4;
+armR.rotation.x = -1.4;
+let hitCount = 0;
+// Destroy buildings in radius
+for (let i = buildings.length - 1; i >= 0; i--) {
+const b = buildings[i];
+const dist = Math.hypot(b.x - impactPos.x, b.z - impactPos.z);
+if (dist < b.radius + 15) {
+scene.remove(b.mesh);
+buildings.splice(i, 1);
+spawnDebris(b.x, b.h * 0.4, b.z, b.color, 18);
+hitCount++;
+state.buildingsDestroyed++;
+state.comboTimer = 3.2;
+state.score += Math.round(100 * state.combo * (b.h / 20));
+state.timeLeft = Math.min(99, state.timeLeft + 1.2); // Bonus time!
+}
+}
+// Destroy drones in radius
+for (let i = drones.length - 1; i >= 0; i--) {
+const d = drones[i];
+if (d.mesh.position.distanceTo(impactPos) < 22) {
+spawnDebris(d.mesh.position.x, d.mesh.position.y, d.mesh.position.z, 0xff007f, 12);
+scene.remove(d.mesh);
+drones.splice(i, 1);
+hitCount++;
+state.score += 250 * state.combo;
+state.hp = Math.min(100, state.hp + 8);
+}
+}
+if (hitCount > 0) {
+state.combo = Math.min(20, state.combo + hitCount);
+if (state.combo === 5) triggerCallout('UNSTOPPABLE!');
+else if (state.combo === 10) triggerCallout('CATACLYSM!');
+else if (state.combo >= 15) triggerCallout('GODLIKE TITAN!');
+}
+}
+function performDash() {
+if (!state.playing || state.dashCharge < 35 || state.dashActive > 0) return;
+state.dashCharge -= 35;
+state.dashActive = 0.24;
+state.shake = 0.7;
+AudioEngine.playDash();
+spawnShockwave(mech.position.x, mech.position.z, 0xffee00, 14);
+}
+// --- INPUT HANDLING ---
+const keys = {};
+window.addEventListener('keydown', e => {
+keys[e.code] = true;
+if (e.code === 'Space') performSmash();
+if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') performDash();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+let isDragging = false, prevX = 0, prevY = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+if (!state.playing) return;
+isDragging = true;
+prevX = e.clientX; prevY = e.clientY;
+});
+window.addEventListener('pointermove', e => {
+if (!isDragging) return;
+state.camYaw -= (e.clientX - prevX) * 0.006;
+state.camPitch = Math.max(0.15, Math.min(1.1, state.camPitch + (e.clientY - prevY) * 0.005));
+prevX = e.clientX; prevY = e.clientY;
+});
+window.addEventListener('pointerup', () => isDragging = false);
+// Touch Joystick
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+let joyVec = { x: 0, y: 0 };
+if (isTouch) {
+document.getElementById('joystick-zone').style.display = 'block';
+document.getElementById('mobile-btns').style.display = 'flex';
+document.getElementById('controls-hint').style.display = 'none';
+const joyZone = document.getElementById('joystick-zone');
+const joyStick = document.getElementById('joy-stick');
+joyZone.addEventListener('touchmove', e => {
+e.preventDefault();
+const rect = joyZone.getBoundingClientRect();
+const touch = e.touches[0];
+let dx = touch.clientX - (rect.left + 65);
+let dy = touch.clientY - (rect.top + 65);
+const dist = Math.min(40, Math.hypot(dx, dy));
+const ang = Math.atan2(dy, dx);
+joyVec.x = (Math.cos(ang) * dist) / 40;
+joyVec.y = (Math.sin(ang) * dist) / 40;
+joyStick.style.transform = translate(${joyVec.x * 40}px, ${joyVec.y * 40}px);
+}, { passive: false });
+joyZone.addEventListener('touchend', () => {
+joyVec = { x: 0, y: 0 };
+joyStick.style.transform = 'translate(0px, 0px)';
+});
+document.getElementById('btn-smash').addEventListener('touchstart', e => { e.preventDefault(); performSmash(); });
+document.getElementById('btn-dash').addEventListener('touchstart', e => { e.preventDefault(); performDash(); });
+}
+// --- START / END FLOW ---
+function startGame() {
+AudioEngine.init();
+state = {
+playing: true, score: 0, buildingsDestroyed: 0, combo: 1, comboTimer: 0,
+timeLeft: 60, hp: 100, dashCharge: 100, dashActive: 0, smashCooldown: 0,
+shake: 0, camYaw: 0, camPitch: 0.42
+};
+mech.position.set(0, 0, 0);
+mech.rotation.y = 0;
+drones.forEach(d => scene.remove(d.mesh)); drones = [];
+lasers.forEach(l => scene.remove(l.mesh)); lasers = [];
+populateCity();
+for (let i = 0; i < 4; i++) spawnDrone();
+document.getElementById('start-screen').style.display = 'none';
+document.getElementById('end-screen').style.display = 'none';
+document.getElementById('hud').style.display = 'block';
+}
+function endGame(reason) {
+state.playing = false;
+document.getElementById('hud').style.display = 'none';
+document.getElementById('end-title').textContent = reason;
+document.getElementById('stats-summary').innerHTML = FINAL SCORE: <strong>${state.score.toLocaleString()}</strong><br> SKYSCRAPERS DEMOLISHED: <strong>${state.buildingsDestroyed}</strong>;
+document.getElementById('end-screen').style.display = 'flex';
+}
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', startGame);
+// --- MAIN SIMULATION LOOP ---
+const clock = new THREE.Clock();
+function animate() {
+requestAnimationFrame(animate);
+const dt = Math.min(clock.getDelta(), 0.05);
+if (state.playing) {
+// Timers
+state.timeLeft -= dt;
+if (state.timeLeft <= 0) { state.timeLeft = 0; endGame('TIME EXPIRED'); }
+if (state.hp <= 0) { state.hp = 0; endGame('TITAN DESTROYED'); }
+if (state.smashCooldown > 0) state.smashCooldown -= dt;
+if (state.dashActive > 0) state.dashActive -= dt;
+state.dashCharge = Math.min(100, state.dashCharge + 18 * dt);
+if (state.comboTimer > 0) {
+state.comboTimer -= dt;
+if (state.comboTimer <= 0) state.combo = 1;
+}
+// Movement Input
+let moveX = joyVec.x;
+let moveZ = joyVec.y;
+if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+const inputLen = Math.hypot(moveX, moveZ);
+if (inputLen > 0.05) {
+moveX /= Math.max(1, inputLen);
+moveZ /= Math.max(1, inputLen);
+// Align movement with camera yaw
+const sin = Math.sin(state.camYaw);
+const cos = Math.cos(state.camYaw);
+const worldX = moveX * cos + moveZ * sin;
+const worldZ = moveZ * cos - moveX * sin;
+const speed = state.dashActive > 0 ? 78 : 28;
+mech.position.x = Math.max(-240, Math.min(240, mech.position.x + worldX * speed * dt));
+mech.position.z = Math.max(-240, Math.min(240, mech.position.z + worldZ * speed * dt));
+// Smooth mech turn
+const targetRot = Math.atan2(worldX, worldZ);
+let diff = targetRot - mech.rotation.y;
+while (diff < -Math.PI) diff += Math.PI * 2;
+while (diff > Math.PI) diff -= Math.PI * 2;
+mech.rotation.y += diff * 12 * dt;
+// Walk cycle animation
+const t = performance.now() * 0.012;
+legL.rotation.x = Math.sin(t) * 0.6;
+legR.rotation.x = -Math.sin(t) * 0.6;
+torso.position.y = 6.5 + Math.abs(Math.cos(t)) * 0.35;
+// Dash plows right through buildings!
+if (state.dashActive > 0) {
+for (let i = buildings.length - 1; i >= 0; i--) {
+const b = buildings[i];
+if (Math.hypot(b.x - mech.position.x, b.z - mech.position.z) < b.radius + 5) {
+scene.remove(b.mesh);
+buildings.splice(i, 1);
+spawnDebris(b.x, b.h * 0.4, b.z, b.color, 16);
+state.buildingsDestroyed++;
+state.score += 150 * state.combo;
+state.shake = 0.9;
+AudioEngine.playSmash();
+}
+}
+}
+} else {
+legL.rotation.x *= 0.85;
+legR.rotation.x *= 0.85;
+}
+// Recover arm slam
+armL.rotation.x *= 0.82;
+armR.rotation.x *= 0.82;
+// Respawn city & drones dynamically
+if (buildings.length < 35) {
+createBuilding((Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420);
+}
+if (drones.length < 5 && Math.random() < 0.02) spawnDrone();
+// Update Defense Drones
+drones.forEach(d => {
+const toMech = mech.position.clone().sub(d.mesh.position);
+toMech.y = 0;
+const dist = toMech.length();
+d.mesh.lookAt(mech.position.x, 7, mech.position.z);
+if (dist > 32) {
+d.mesh.position.addScaledVector(toMech.normalize(), 16 * dt);
+}
+d.fireTimer -= dt;
+if (d.fireTimer <= 0) {
+d.fireTimer = 2.4;
+const laser = new THREE.Mesh(new THREE.SphereGeometry(0.6), glowPink);
+laser.position.copy(d.mesh.position);
+const dir = mech.position.clone().add(new THREE.Vector3(0, 6, 0)).sub(d.mesh.position).normalize();
+scene.add(laser);
+lasers.push({ mesh: laser, vel: dir.multiplyScalar(55), life: 2.5 });
+}
+});
+// Update Enemy Lasers
+for (let i = lasers.length - 1; i >= 0; i--) {
+const l = lasers[i];
+l.mesh.position.addScaledVector(l.vel, dt);
+l.life -= dt;
+if (l.mesh.position.distanceTo(mech.position.clone().add(new THREE.Vector3(0, 6, 0))) < 3.5) {
+state.hp -= 7;
+state.shake = 0.5;
+AudioEngine.playHit();
+scene.remove(l.mesh);
+lasers.splice(i, 1);
+continue;
+}
+if (l.life <= 0) { scene.remove(l.mesh); lasers.splice(i, 1); }
+}
+// Update HUD
+document.getElementById('score-val').textContent = state.score.toLocaleString();
+document.getElementById('time-val').textContent = state.timeLeft.toFixed(1);
+document.getElementById('hp-bar').style.width = ${Math.max(0, state.hp)}%;
+document.getElementById('dash-bar').style.width = ${state.dashCharge}%;
+const comboEl = document.getElementById('combo-box');
+if (state.combo > 1) {
+comboEl.style.opacity = '1';
+comboEl.textContent = ${state.combo}X COMBO;
+} else {
+comboEl.style.opacity = '0';
+}
+}
+// Update Physics Debris
+for (let i = debris.length - 1; i >= 0; i--) {
+const p = debris[i];
+p.vy -= 48 * dt;
+p.mesh.position.x += p.vx * dt;
+p.mesh.position.y += p.vy * dt;
+p.mesh.position.z += p.vz * dt;
+p.mesh.rotation.x += p.rx * dt;
+p.mesh.rotation.y += p.ry * dt;
+if (p.mesh.position.y < 0.8) {
+p.mesh.position.y = 0.8;
+p.vy *= -0.45;
+p.vx *= 0.75;
+p.vz *= 0.75;
+}
+p.life -= dt;
+p.mesh.scale.setScalar(Math.max(0.01, p.life / 2));
+if (p.life <= 0) { scene.remove(p.mesh); debris.splice(i, 1); }
+}
+// Update Shockwave Rings
+for (let i = shockwaves.length - 1; i >= 0; i--) {
+const s = shockwaves[i];
+s.scale += (s.maxScale - s.scale) * 10 * dt;
+s.mesh.scale.set(s.scale, s.scale, 1);
+s.mesh.material.opacity -= 2.2 * dt;
+if (s.mesh.material.opacity <= 0) { scene.remove(s.mesh); shockwaves.splice(i, 1); }
+}
+// Camera Orbit + Dynamic Screen Shake
+const camDist = 30;
+const targetCamX = mech.position.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * camDist;
+const targetCamY = mech.position.y + Math.sin(state.camPitch) * camDist + 6;
+const targetCamZ = mech.position.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * camDist;
+camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.14);
+if (state.shake > 0) {
+camera.position.x += (Math.random() - 0.5) * state.shake * 2.2;
+camera.position.y += (Math.random() - 0.5) * state.shake * 2.2;
+state.shake = Math.max(0, state.shake - 3.5 * dt);
+}
+camera.lookAt(mech.position.x, mech.position.y + 6, mech.position.z);
+renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+animate();
+})();
