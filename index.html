@@ -309,7 +309,7 @@
     rival.root.position.set(0, 0, -45);
     scene.add(rival.root);
 
-    // Physics Cars (velocity + spin + bounce)
+    // Physics Cars
     const cars = [];
     const carGeo = new THREE.BoxGeometry(2.3, 1.35, 4.3);
     const carColors = [0xf59e0b, 0x10b981, 0xec4899, 0xe2e8f0, 0x6366f1];
@@ -343,7 +343,7 @@
       });
     }
 
-    // Physics Pedestrians (flee + ragdoll launch + ground bounce)
+    // Physics Pedestrians
     const pedestrians = [];
     const pedGeo = new THREE.CapsuleGeometry(0.35, 1.0, 4, 8);
     const pedMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
@@ -476,7 +476,7 @@
       joyX: 0,
       joyY: 0,
       boosting: false,
-      camYaw: 0,
+      camYaw: 0,       // Fixed at whatever angle you turn it to until turned again
       camPitch: 0.42,
       camDist: 26
     };
@@ -561,7 +561,7 @@
     joystickZone.addEventListener('pointercancel', releaseJoystick);
     window.addEventListener('pointercancel', releaseJoystick);
 
-    // Camera Orbit
+    // Camera Look (stays where you turn it)
     let cameraPointerId = null;
     let lastLookX = 0;
     let lastLookY = 0;
@@ -664,6 +664,7 @@
         const speed = (state.boosting ? 36 : 19) * mag;
         player.root.position.addScaledVector(moveDir, speed * dt);
 
+        // Mecha turns toward movement direction without changing state.camYaw
         const targetYaw = Math.atan2(moveDir.x, moveDir.z);
         let diff = targetYaw - player.root.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -748,7 +749,6 @@
           }
         }
 
-        // Mecha body-slam / ramming cars
         const cdx = car.mesh.position.x - player.root.position.x;
         const cdz = car.mesh.position.z - player.root.position.z;
         const cdist = Math.hypot(cdx, cdz);
@@ -810,7 +810,6 @@
           ped.mesh.position.z = Math.sin(ped.angle) * ped.radius;
         }
 
-        // Mecha stepping/bumping pedestrians
         const pdx = ped.mesh.position.x - player.root.position.x;
         const pdz = ped.mesh.position.z - player.root.position.z;
         const pdist = Math.hypot(pdx, pdz);
@@ -861,7 +860,7 @@
         }
       }
 
-      // Projectiles with physical hit impulses
+      // Projectiles
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.life -= dt;
@@ -920,7 +919,7 @@
         }
       }
 
-      // Orbit Camera
+      // Camera stays locked to state.camYaw & state.camPitch as mecha moves
       const targetPoint = player.root.position.clone().add(new THREE.Vector3(0, 5.2, 0));
       const horizDist = Math.cos(state.camPitch) * state.camDist;
       const vertDist = Math.sin(state.camPitch) * state.camDist;
@@ -932,7 +931,7 @@
       );
       desiredCamPos.y = Math.max(1.5, desiredCamPos.y);
 
-      camera.position.lerp(desiredCamPos, 1 - Math.exp(-10 * dt));
+      camera.position.lerp(desiredCamPos, 1 - Math.exp(-12 * dt));
       camera.lookAt(targetPoint);
 
       mechaHpEl.textContent = `Mecha HP: ${state.playerHp}`;
