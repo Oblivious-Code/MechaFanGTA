@@ -476,7 +476,7 @@
       joyX: 0,
       joyY: 0,
       boosting: false,
-      camYaw: 0,       // Fixed at whatever angle you turn it to until turned again
+      camYaw: 0,       // Relative yaw offset attached to the back of the mecha
       camPitch: 0.42,
       camDist: 26
     };
@@ -561,7 +561,7 @@
     joystickZone.addEventListener('pointercancel', releaseJoystick);
     window.addEventListener('pointercancel', releaseJoystick);
 
-    // Camera Look (stays where you turn it)
+    // Camera Look (stays at your relative offset on the mecha)
     let cameraPointerId = null;
     let lastLookX = 0;
     let lastLookY = 0;
@@ -599,6 +599,7 @@
       if (e.code === 'Space') triggerBoost();
       if (e.code === 'KeyF') triggerFire();
       if (e.code === 'KeyE') triggerShockwave();
+      if (e.code === 'KeyC') state.camYaw = 0;
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -621,10 +622,7 @@
     }
 
     const clock = new THREE.Clock();
-    const camForward = new THREE.Vector3();
-    const camRight = new THREE.Vector3();
-    const worldUp = new THREE.Vector3(0, 1, 0);
-    const moveDir = new THREE.Vector3();
+    const mechaForward = new THREE.Vector3();
     const prevPlayerPos = new THREE.Vector3();
 
     function animate() {
@@ -652,24 +650,15 @@
       const mag = Math.min(1, rawMag);
 
       if (mag > 0.06 && rawMag > 1e-5) {
-        camForward.set(Math.sin(state.camYaw), 0, Math.cos(state.camYaw)).normalize();
-        camRight.crossVectors(camForward, worldUp).normalize();
+        const turnSpeed = 2.6;
+        player.root.rotation.y -= (inputX / rawMag) * turnSpeed * mag * dt;
 
-        moveDir
-          .set(0, 0, 0)
-          .addScaledVector(camForward, -inputY / rawMag)
-          .addScaledVector(camRight, inputX / rawMag)
-          .normalize();
-
-        const speed = (state.boosting ? 36 : 19) * mag;
-        player.root.position.addScaledVector(moveDir, speed * dt);
-
-        // Mecha turns toward movement direction without changing state.camYaw
-        const targetYaw = Math.atan2(moveDir.x, moveDir.z);
-        let diff = targetYaw - player.root.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        player.root.rotation.y += diff * Math.min(1, 16 * dt);
+        const forwardInput = -inputY / rawMag;
+        if (Math.abs(forwardInput) > 0.05) {
+          mechaForward.set(Math.sin(player.root.rotation.y), 0, Math.cos(player.root.rotation.y));
+          const speed = (state.boosting ? 36 : 19) * Math.abs(forwardInput) * mag;
+          player.root.position.addScaledVector(mechaForward, Math.sign(forwardInput) * speed * dt);
+        }
 
         state.walkPhase += dt * (state.boosting ? 18 : 10) * mag;
       } else {
@@ -919,19 +908,20 @@
         }
       }
 
-      // Camera stays locked to state.camYaw & state.camPitch as mecha moves
+      // Camera stays locked to mecha rotation plus your relative camYaw & camPitch offset
       const targetPoint = player.root.position.clone().add(new THREE.Vector3(0, 5.2, 0));
+      const totalYaw = player.root.rotation.y + state.camYaw;
       const horizDist = Math.cos(state.camPitch) * state.camDist;
       const vertDist = Math.sin(state.camPitch) * state.camDist;
 
       const desiredCamPos = new THREE.Vector3(
-        targetPoint.x - Math.sin(state.camYaw) * horizDist,
+        targetPoint.x - Math.sin(totalYaw) * horizDist,
         targetPoint.y + vertDist,
-        targetPoint.z - Math.cos(state.camYaw) * horizDist
+        targetPoint.z - Math.cos(totalYaw) * horizDist
       );
       desiredCamPos.y = Math.max(1.5, desiredCamPos.y);
 
-      camera.position.lerp(desiredCamPos, 1 - Math.exp(-12 * dt));
+      camera.position.lerp(desiredCamPos, 1 - Math.exp(-16 * dt));
       camera.lookAt(targetPoint);
 
       mechaHpEl.textContent = `Mecha HP: ${state.playerHp}`;
