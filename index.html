@@ -2,568 +2,767 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mech: Last Light</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Mech: Last Light 3D</title>
   <style>
     * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 12px;
-      display: grid;
-      place-items: center;
-      background: #10141d;
-      color: #eef3ff;
-      font: 15px system-ui, sans-serif;
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #111722; color: white; font: 14px system-ui, sans-serif; }
+    #game { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #hud {
+      position: fixed; z-index: 2; top: 12px; left: 12px;
+      padding: 10px 12px; border: 1px solid #697a91;
+      border-radius: 10px; background: #101824dd; line-height: 1.55;
+      pointer-events: none; min-width: 190px;
     }
-
-    main { width: min(96vw, 1000px); }
-    h1 { margin: 8px 0; font-size: 22px; letter-spacing: 2px; }
-    p { margin: 6px 0 12px; color: #bdc7d8; }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: auto;
-      border: 2px solid #44516a;
-      background: #202a38;
-      cursor: crosshair;
-      touch-action: none;
+    #title { font-weight: 800; letter-spacing: 1.4px; }
+    #help {
+      position: fixed; z-index: 2; top: 12px; right: 12px;
+      max-width: 250px; text-align: right; color: #d6e3f2;
+      text-shadow: 0 1px 3px #000; pointer-events: none;
     }
-
-    .hint { font-size: 13px; }
-
-    .mobile-controls {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 2px;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: none;
+    #message {
+      position: fixed; z-index: 3; inset: 0; display: none;
+      align-items: center; justify-content: center; text-align: center;
+      background: #070b12bb; font-size: clamp(22px, 5vw, 42px);
+      font-weight: 800; padding: 24px;
     }
-
-    .dpad {
-      display: grid;
-      grid-template-columns: repeat(3, 54px);
-      grid-template-rows: repeat(2, 50px);
-      gap: 5px;
+    #controls {
+      position: fixed; z-index: 4; inset: auto 0 0;
+      display: flex; align-items: end; justify-content: space-between;
+      padding: 16px; pointer-events: none;
+      touch-action: none; user-select: none; -webkit-user-select: none;
     }
-
-    .mobile-controls button {
-      border: 1px solid #71819b;
-      border-radius: 12px;
-      background: #263448;
-      color: white;
-      font: bold 20px system-ui, sans-serif;
-      touch-action: none;
+    #stick {
+      width: 132px; height: 132px; border-radius: 50%;
+      position: relative; background: #182538aa; border: 2px solid #9fb4ce99;
+      pointer-events: auto; touch-action: none;
+    }
+    #knob {
+      width: 54px; height: 54px; border-radius: 50%;
+      position: absolute; left: 37px; top: 37px;
+      background: #91abc9dd; border: 2px solid #e9f3ff;
+      box-shadow: 0 3px 10px #0008;
+    }
+    #buttons { display: grid; gap: 10px; pointer-events: auto; }
+    button {
+      min-width: 108px; min-height: 52px; border-radius: 14px;
+      border: 2px solid #d4e3f3; color: white; background: #293d58dd;
+      font: 800 15px system-ui; touch-action: none;
       -webkit-tap-highlight-color: transparent;
     }
-
-    .dpad button { font-size: 23px; }
-
-    .mobile-actions {
-      display: grid;
-      gap: 8px;
+    #fire { background: #853e4add; }
+    #side { background: #28616add; }
+    @media (pointer: fine) {
+      #controls { opacity: .55; }
     }
-
-    .mobile-actions button {
-      min-height: 48px;
-      padding: 10px 14px;
-      font-size: 15px;
-    }
-
-    #fireButton { background: #7b3946; }
-    #sideButton { background: #315b65; }
-
-    @media (min-width: 800px) {
-      .mobile-controls {
-        max-width: 520px;
-        margin: 0 auto;
-      }
-    }
-
-    @media (max-width: 380px) {
-      .dpad {
-        grid-template-columns: repeat(3, 46px);
-        grid-template-rows: repeat(2, 44px);
-      }
-      .mobile-actions button { padding: 8px; font-size: 13px; }
+    @media (max-width: 520px) {
+      #help { top: auto; bottom: 164px; left: 12px; right: 12px; text-align: center; max-width: none; font-size: 12px; }
+      #hud { font-size: 12px; min-width: 165px; }
+      #stick { width: 116px; height: 116px; }
+      #knob { left: 30px; top: 30px; }
+      button { min-width: 92px; min-height: 48px; }
     }
   </style>
 </head>
-
 <body>
-<main>
-  <h1>MECH: LAST LIGHT</h1>
-  <p class="hint">
-    Move with WASD or the buttons · Aim with the mouse or tap the game area ·
-    Hold FIRE · Press R or SWITCH SIDE to change sides
-  </p>
+  <div id="game"></div>
 
-  <canvas id="game" width="960" height="600"></canvas>
+  <div id="hud">
+    <div id="title">MECH: LAST LIGHT 3D</div>
+    <div id="mode">SIDE: DEFENDER</div>
+    <div id="health">MECH: 100</div>
+    <div id="rival">RIVAL: 100</div>
+    <div id="alert">CITY ALERT: 0</div>
+    <div id="evac">EVACUATING: 0</div>
+  </div>
 
-  <div class="mobile-controls">
-    <div class="dpad" aria-label="Movement controls">
-      <span></span>
-      <button data-key="w" aria-label="Move up">▲</button>
-      <span></span>
-      <button data-key="a" aria-label="Move left">◀</button>
-      <button data-key="s" aria-label="Move down">▼</button>
-      <button data-key="d" aria-label="Move right">▶</button>
-    </div>
+  <div id="help">Protect the city or switch sides. Pedestrians evacuate safely.</div>
+  <div id="message"></div>
 
-    <div class="mobile-actions">
-      <button id="fireButton">FIRE</button>
-      <button id="sideButton">SWITCH SIDE</button>
+  <div id="controls">
+    <div id="stick" aria-label="Movement joystick"><div id="knob"></div></div>
+    <div id="buttons">
+      <button id="fire">FIRE</button>
+      <button id="side">SWITCH SIDE</button>
     </div>
   </div>
-</main>
 
-<script>
-  const canvas = document.querySelector("#game");
-  const ctx = canvas.getContext("2d");
-  const W = canvas.width;
-  const H = canvas.height;
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.173.0/build/three.module.js";
+    import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
 
-  const keys = {};
-  const mouse = { x: W / 2, y: H / 2, down: false };
+    const host = document.querySelector("#game");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9db5c8);
+    scene.fog = new THREE.Fog(0x9db5c8, 45, 105);
 
-  let lastTime = 0;
-  let shotTimer = 0;
-  let policeTimer = 0;
-  let alert = 0;
-  let score = 0;
-  let gameOver = false;
-  let ending = "";
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 180);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    host.appendChild(renderer.domElement);
 
-  const player = { x: 170, y: 300, r: 22, hp: 100, side: "DEFENDER" };
-  const enemy = { x: 770, y: 300, r: 27, hp: 100, maxHp: 100, fire: 0 };
-  const bullets = [];
-  const police = [];
+    scene.add(new THREE.HemisphereLight(0xe3f3ff, 0x52606a, 2.0));
+    const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
+    sun.position.set(-18, 32, 14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    scene.add(sun);
 
-  const buildings = [
-    {x:310,y:85,w:95,h:110,hp:60,max:60,color:"#64748b"},
-    {x:455,y:65,w:110,h:135,hp:75,max:75,color:"#796d90"},
-    {x:620,y:90,w:90,h:115,hp:60,max:60,color:"#637c88"},
-    {x:320,y:390,w:110,h:125,hp:70,max:70,color:"#7c7080"},
-    {x:500,y:405,w:90,h:105,hp:55,max:55,color:"#657a8a"},
-    {x:650,y:390,w:110,h:125,hp:70,max:70,color:"#82785d"}
-  ];
+    const world = new CANNON.World({
+      gravity: new CANNON.Vec3(0, -9.82, 0)
+    });
+    world.allowSleep = true;
+    world.defaultContactMaterial.friction = 0.55;
+    world.defaultContactMaterial.restitution = 0.08;
 
-  const cars = [
-    {x:250,y:250,w:44,h:22,hp:20,max:20,color:"#e6b34a"},
-    {x:420,y:290,w:44,h:22,hp:20,max:20,color:"#62b8c4"},
-    {x:580,y:330,w:44,h:22,hp:20,max:20,color:"#e27865"},
-    {x:790,y:250,w:44,h:22,hp:20,max:20,color:"#91a2d5"}
-  ];
+    const GROUP_WORLD = 1;
+    const GROUP_VEHICLE = 2;
+    const GROUP_PEDESTRIAN = 4;
+    const GROUP_PROJECTILE = 8;
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
+    const groundBody = new CANNON.Body({
+      mass: 0,
+      shape: new CANNON.Box(new CANNON.Vec3(60, 0.2, 60)),
+      collisionFilterGroup: GROUP_WORLD,
+      collisionFilterMask: GROUP_VEHICLE | GROUP_PEDESTRIAN | GROUP_PROJECTILE
+    });
+    groundBody.position.set(0, -0.2, 0);
+    world.addBody(groundBody);
 
-  function distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  }
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(120, 120),
+      new THREE.MeshStandardMaterial({ color: 0x53685b, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
 
-  function updateAimFromPointer(event) {
-    const rect = canvas.getBoundingClientRect();
-    mouse.x = (event.clientX - rect.left) * W / rect.width;
-    mouse.y = (event.clientY - rect.top) * H / rect.height;
-  }
-
-  addEventListener("keydown", event => {
-    const key = event.key.toLowerCase();
-    keys[key] = true;
-
-    if (key === "r" && !gameOver) {
-      switchSide();
+    function boxMesh(w, h, d, color, roughness = 0.85) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color, roughness })
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
     }
 
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-      event.preventDefault();
+    function addBox(x, y, z, w, h, d, color, group = GROUP_WORLD, mask = GROUP_VEHICLE | GROUP_PEDESTRIAN | GROUP_PROJECTILE) {
+      const mesh = boxMesh(w, h, d, color);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 0,
+        shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)),
+        collisionFilterGroup: group,
+        collisionFilterMask: mask
+      });
+      body.position.set(x, y, z);
+      body.userData = { kind: "building", hp: 65, mesh };
+      world.addBody(body);
+      return body;
     }
-  });
 
-  addEventListener("keyup", event => {
-    keys[event.key.toLowerCase()] = false;
-  });
+    // Crossroads, sidewalks, and simple city blocks.
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x353d49, roughness: 1 });
+    function road(x, z, w, d) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, d), roadMat);
+      m.position.set(x, 0.01, z);
+      m.receiveShadow = true;
+      scene.add(m);
+    }
+    road(0, 0, 12, 100);
+    road(0, 0, 100, 12);
 
-  canvas.addEventListener("pointermove", updateAimFromPointer);
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe6d9a1 });
+    for (let z = -42; z <= 42; z += 8) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 3.5), stripeMat);
+      stripe.position.set(0, 0.06, z);
+      scene.add(stripe);
+    }
+    for (let x = -42; x <= 42; x += 8) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.05, 0.18), stripeMat);
+      stripe.position.set(x, 0.06, 0);
+      scene.add(stripe);
+    }
 
-  canvas.addEventListener("pointerdown", event => {
-    updateAimFromPointer(event);
-    mouse.down = true;
-  });
+    const buildings = [];
+    const buildingSpots = [
+      [-18,-18,8,13,8], [-31,-19,9,18,10], [-19,-32,10,15,8],
+      [18,-20,9,17,9], [32,-20,8,12,10], [20,-34,11,19,8],
+      [-20,18,9,16,9], [-33,20,8,13,10], [-20,34,10,18,8],
+      [20,20,9,15,9], [33,20,8,18,10], [20,34,10,14,8]
+    ];
 
-  addEventListener("pointerup", () => {
-    mouse.down = false;
-  });
+    const buildingColors = [0x78889a, 0x817a91, 0x6c8990, 0x93836e, 0x687b8a];
+    buildingSpots.forEach((s, i) => {
+      const [x,z,w,h,d] = s;
+      const body = addBox(x, h / 2, z, w, h, d, buildingColors[i % buildingColors.length]);
+      buildings.push(body);
 
-  function holdButton(button, onDown, onUp) {
-    button.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      onDown();
+      // Window strips
+      const windows = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.72, h * 0.62, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xb8d9de, emissive: 0x14252a })
+      );
+      windows.position.set(x, h * 0.55, z + d / 2 + 0.04);
+      scene.add(windows);
+      body.userData.windows = windows;
     });
 
-    for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
-      button.addEventListener(eventName, event => {
-        event.preventDefault();
-        onUp();
-      });
+    // Create a mech from simple 3D shapes.
+    function makeMech(color) {
+      const root = new THREE.Group();
+      const main = boxMesh(1.25, 1.45, 1.0, color, 0.55);
+      main.position.y = 0.12;
+      root.add(main);
+
+      const head = boxMesh(0.72, 0.48, 0.7, 0xd8e4ec, 0.5);
+      head.position.set(0, 1.08, -0.03);
+      root.add(head);
+
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.48, 0.12, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x6be4f2, emissive: 0x195b68 })
+      );
+      visor.position.set(0, 1.1, -0.39);
+      root.add(visor);
+
+      const arm = boxMesh(0.38, 0.38, 1.3, 0x273848);
+      arm.position.set(0, 0.35, -0.82);
+      root.add(arm);
+
+      for (const side of [-1, 1]) {
+        const leg = boxMesh(0.38, 0.7, 0.45, 0x26313b);
+        leg.position.set(side * 0.47, -0.75, 0.05);
+        root.add(leg);
+      }
+      scene.add(root);
+      return root;
     }
-  }
 
-  document.querySelectorAll("[data-key]").forEach(button => {
-    const key = button.dataset.key;
-    holdButton(button, () => keys[key] = true, () => keys[key] = false);
-  });
+    function makeMechBody(x, z, color, kind) {
+      const body = new CANNON.Body({
+        mass: kind === "player" ? 35 : 30,
+        shape: new CANNON.Box(new CANNON.Vec3(0.68, 1.0, 0.62)),
+        fixedRotation: true,
+        linearDamping: 0.8,
+        angularDamping: 1,
+        collisionFilterGroup: GROUP_VEHICLE,
+        collisionFilterMask: GROUP_WORLD | GROUP_VEHICLE | GROUP_PROJECTILE
+      });
+      body.position.set(x, 1.05, z);
+      body.userData = { kind, hp: 100 };
+      body.updateMassProperties();
+      world.addBody(body);
+      return { body, mesh: makeMech(color), hp: 100, kind };
+    }
 
-  holdButton(
-    document.querySelector("#fireButton"),
-    () => mouse.down = true,
-    () => mouse.down = false
-  );
+    const player = makeMechBody(0, 18, 0x48a995, "player");
+    const rival = makeMechBody(0, -22, 0xb34e5c, "enemy");
 
-  document.querySelector("#sideButton").addEventListener("pointerdown", event => {
-    event.preventDefault();
-    if (!gameOver) switchSide();
-  });
+    // Cars are dynamic physics bodies and can be pushed or spun around.
+    const vehicles = [];
+    function makeCar(x, z, color, policeCar = false) {
+      const root = new THREE.Group();
+      const bodyMesh = boxMesh(2.0, 0.65, 3.6, color, 0.48);
+      bodyMesh.position.y = 0;
+      root.add(bodyMesh);
 
-  function switchSide() {
-    player.side = player.side === "DEFENDER" ? "ROGUE" : "DEFENDER";
-  }
+      const cabin = boxMesh(1.45, 0.65, 1.7, policeCar ? 0x263b54 : 0x8dc3d2, 0.4);
+      cabin.position.set(0, 0.55, -0.2);
+      root.add(cabin);
 
-  function fire(from, targetX, targetY, damage, owner, color) {
-    const angle = Math.atan2(targetY - from.y, targetX - from.x);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const wheel = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12),
+            new THREE.MeshStandardMaterial({ color: 0x15191d })
+          );
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(sx * 0.98, -0.2, sz * 1.1);
+          root.add(wheel);
+        }
+      }
 
-    bullets.push({
-      x: from.x + Math.cos(angle) * 25,
-      y: from.y + Math.sin(angle) * 25,
-      vx: Math.cos(angle) * 430,
-      vy: Math.sin(angle) * 430,
-      damage,
-      owner,
-      color,
-      life: 1.7
+      if (policeCar) {
+        const light = boxMesh(0.7, 0.16, 0.28, 0x3ecbff);
+        light.position.set(0, 0.96, -0.2);
+        root.add(light);
+      }
+
+      scene.add(root);
+
+      const body = new CANNON.Body({
+        mass: policeCar ? 180 : 130,
+        shape: new CANNON.Box(new CANNON.Vec3(1, 0.48, 1.8)),
+        linearDamping: 0.65,
+        angularDamping: 0.8,
+        collisionFilterGroup: GROUP_VEHICLE,
+        collisionFilterMask: GROUP_WORLD | GROUP_VEHICLE | GROUP_PROJECTILE
+      });
+      body.position.set(x, 0.55, z);
+      body.userData = { kind: policeCar ? "police" : "car", hp: policeCar ? 50 : 28 };
+      world.addBody(body);
+
+      const item = { body, mesh: root, hp: body.userData.hp, police: policeCar, removed: false };
+      vehicles.push(item);
+      return item;
+    }
+
+    makeCar(-3.2, 9, 0xe6b34a);
+    makeCar(3.2, -8, 0x61aab9);
+    makeCar(-8, -3.2, 0xe27865);
+    makeCar(9, 3.2, 0x91a2d5);
+    makeCar(-3.2, 31, 0x8d9f67);
+    makeCar(3.2, -33, 0x9d718d);
+
+    // Pedestrians use physics bodies, but collision filters protect them from vehicles and projectiles.
+    const pedestrians = [];
+    function makePedestrian(x, z, color) {
+      const root = new THREE.Group();
+
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.22, 0.55, 3, 7),
+        new THREE.MeshStandardMaterial({ color })
+      );
+      torso.position.y = 0.08;
+      torso.castShadow = true;
+      root.add(torso);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.19, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe4bc98 })
+      );
+      head.position.y = 0.62;
+      head.castShadow = true;
+      root.add(head);
+      scene.add(root);
+
+      const body = new CANNON.Body({
+        mass: 8,
+        shape: new CANNON.Box(new CANNON.Vec3(0.24, 0.72, 0.24)),
+        fixedRotation: true,
+        linearDamping: 0.75,
+        collisionFilterGroup: GROUP_PEDESTRIAN,
+        collisionFilterMask: GROUP_WORLD
+      });
+      body.position.set(x, 0.75, z);
+      body.userData = { kind: "pedestrian" };
+      body.updateMassProperties();
+      world.addBody(body);
+
+      pedestrians.push({ body, mesh: root, safe: false });
+    }
+
+    const pedColors = [0x4e88d0, 0xe6c45c, 0x69b98f, 0xb67dc0, 0xd88462, 0xe4e8ed];
+    for (let i = 0; i < 12; i++) {
+      const x = (i % 4 - 1.5) * 2.1;
+      const z = (i < 6 ? 4 : -4) + Math.floor(i / 4) * 1.3;
+      makePedestrian(x, z, pedColors[i % pedColors.length]);
+    }
+
+    const projectiles = [];
+    let mode = "DEFENDER";
+    let alert = 0;
+    let fireHeld = false;
+    let fireCooldown = 0;
+    let enemyCooldown = 2;
+    let policeSpawnTimer = 0;
+    let gameOver = false;
+    let joystick = { x: 0, y: 0 };
+
+    const message = document.querySelector("#message");
+    const stick = document.querySelector("#stick");
+    const knob = document.querySelector("#knob");
+
+    function setJoystick(event) {
+      const r = stick.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const max = r.width * 0.34;
+      let x = (event.clientX - cx) / max;
+      let y = (event.clientY - cy) / max;
+      const length = Math.hypot(x, y);
+      if (length > 1) { x /= length; y /= length; }
+      joystick = { x, y };
+      knob.style.transform = `translate(${x * max}px, ${y * max}px)`;
+    }
+
+    stick.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      stick.setPointerCapture(e.pointerId);
+      setJoystick(e);
     });
-  }
-
-  function circleRectHit(circle, rect) {
-    const x = clamp(circle.x, rect.x, rect.x + rect.w);
-    const y = clamp(circle.y, rect.y, rect.y + rect.h);
-    return Math.hypot(circle.x - x, circle.y - y) < circle.r;
-  }
-
-  function update(dt) {
-    if (gameOver) return;
-
-    const speed = 220;
-    let dx =
-      (keys.d || keys.arrowright ? 1 : 0) -
-      (keys.a || keys.arrowleft ? 1 : 0);
-    let dy =
-      (keys.s || keys.arrowdown ? 1 : 0) -
-      (keys.w || keys.arrowup ? 1 : 0);
-
-    const length = Math.hypot(dx, dy) || 1;
-    player.x = clamp(player.x + dx / length * speed * dt, 25, W - 25);
-    player.y = clamp(player.y + dy / length * speed * dt, 50, H - 25);
-
-    shotTimer -= dt;
-    if (mouse.down && shotTimer <= 0) {
-      fire(player, mouse.x, mouse.y, 12, "player", "#ffe07a");
-      shotTimer = 0.18;
-    }
-
-    // The rival mech follows the player and fires.
-    const enemyAngle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-    enemy.x = clamp(enemy.x + Math.cos(enemyAngle) * 55 * dt, 25, W - 25);
-    enemy.y = clamp(enemy.y + Math.sin(enemyAngle) * 55 * dt, 45, H - 25);
-
-    enemy.fire -= dt;
-    if (enemy.fire <= 0 && distance(enemy, player) < 500) {
-      fire(enemy, player.x, player.y, 8, "enemy", "#ff6879");
-      enemy.fire = 1.1;
-    }
-
-    // Going rogue increases the alert and brings in police units.
-    if (player.side === "ROGUE") {
-      alert = Math.min(100, alert + 1.5 * dt);
-    }
-
-    policeTimer -= dt;
-    if (alert > 10 && policeTimer <= 0 && police.length < 5) {
-      police.push({
-        x: W - 30,
-        y: 65 + Math.random() * (H - 130),
-        hp: 35,
-        fire: 0
+    stick.addEventListener("pointermove", e => {
+      if (e.buttons || e.pressure > 0) setJoystick(e);
+    });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      stick.addEventListener(ev, () => {
+        joystick = { x: 0, y: 0 };
+        knob.style.transform = "translate(0, 0)";
       });
-      policeTimer = Math.max(1.2, 4.5 - alert / 35);
     }
 
-    for (const cop of police) {
-      const angle = Math.atan2(player.y - cop.y, player.x - cop.x);
-      cop.x += Math.cos(angle) * 80 * dt;
-      cop.y += Math.sin(angle) * 80 * dt;
-      cop.fire -= dt;
-
-      if (cop.fire <= 0 && distance(cop, player) < 360) {
-        fire(cop, player.x, player.y, 5, "police", "#64d9ff");
-        cop.fire = 1.35;
-      }
+    const fireButton = document.querySelector("#fire");
+    fireButton.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      fireButton.setPointerCapture(e.pointerId);
+      fireHeld = true;
+    });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      fireButton.addEventListener(ev, () => fireHeld = false);
     }
 
-    for (let i = bullets.length - 1; i >= 0; i--) {
-      const bullet = bullets[i];
-      bullet.x += bullet.vx * dt;
-      bullet.y += bullet.vy * dt;
-      bullet.life -= dt;
+    document.querySelector("#side").addEventListener("pointerdown", e => {
+      e.preventDefault();
+      switchMode();
+    });
 
-      let hit = false;
+    addEventListener("keydown", e => {
+      if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase())) e.preventDefault();
+      if (e.key.toLowerCase() === "r") switchMode();
+      if (e.key === " " || e.key.toLowerCase() === "f") fireHeld = true;
+    });
+    addEventListener("keyup", e => {
+      if (e.key === " " || e.key.toLowerCase() === "f") fireHeld = false;
+    });
 
-      if (bullet.owner === "player") {
-        if (
-          enemy.hp > 0 &&
-          Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.r
-        ) {
-          enemy.hp -= bullet.damage;
-          hit = true;
-          score += 5;
-        }
+    renderer.domElement.addEventListener("pointerdown", () => {
+      if (matchMedia("(pointer: fine)").matches) fireHeld = true;
+    });
+    addEventListener("pointerup", () => {
+      if (matchMedia("(pointer: fine)").matches) fireHeld = false;
+    });
 
-        for (let j = police.length - 1; j >= 0 && !hit; j--) {
-          if (Math.hypot(bullet.x - police[j].x, bullet.y - police[j].y) < 17) {
-            police[j].hp -= bullet.damage;
-            hit = true;
-
-            if (police[j].hp <= 0) {
-              police.splice(j, 1);
-              score += 15;
-            }
-          }
-        }
-
-        if (!hit && player.side === "ROGUE") {
-          for (const object of [...buildings, ...cars]) {
-            if (object.hp > 0 && circleRectHit(bullet, object)) {
-              object.hp -= bullet.damage;
-              alert = Math.min(100, alert + 8);
-              hit = true;
-
-              if (object.hp <= 0) score += 25;
-              break;
-            }
-          }
-        }
-      } else if (Math.hypot(bullet.x - player.x, bullet.y - player.y) < player.r) {
-        player.hp -= bullet.damage;
-        hit = true;
-      }
-
-      if (
-        hit || bullet.life <= 0 ||
-        bullet.x < 0 || bullet.x > W ||
-        bullet.y < 0 || bullet.y > H
-      ) {
-        bullets.splice(i, 1);
-      }
+    function switchMode() {
+      if (gameOver) return;
+      mode = mode === "DEFENDER" ? "ROGUE" : "DEFENDER";
+      document.querySelector("#mode").textContent = "SIDE: " + mode;
     }
 
-    if (enemy.hp <= 0) {
-      gameOver = true;
-      ending = player.side === "DEFENDER"
-        ? "CITY SAVED — RIVAL MECH DISABLED!"
-        : "ROGUE VICTORY — RIVAL MECH DEFEATED!";
+    function inputVector() {
+      let x = (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0);
+      let z = (keys["s"] || keys["arrowdown"] ? 1 : 0) - (keys["w"] || keys["arrowup"] ? 1 : 0);
+      x += joystick.x;
+      z += joystick.y;
+      const len = Math.hypot(x, z);
+      if (len > 1) { x /= len; z /= len; }
+      return { x, z };
     }
 
-    if (player.hp <= 0) {
-      gameOver = true;
-      ending = "YOUR MECH IS DISABLED";
+    function makeProjectile(owner, x, y, z, dx, dz) {
+      const length = Math.hypot(dx, dz) || 1;
+      dx /= length; dz /= length;
+
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 10, 8),
+        new THREE.MeshStandardMaterial({
+          color: owner === "player" ? 0xffdc70 : 0xff6379,
+          emissive: owner === "player" ? 0x704800 : 0x650018
+        })
+      );
+      mesh.castShadow = true;
+      scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 0.35,
+        shape: new CANNON.Sphere(0.2),
+        linearDamping: 0.02,
+        collisionFilterGroup: GROUP_PROJECTILE,
+        collisionFilterMask: GROUP_WORLD | GROUP_VEHICLE
+      });
+      body.position.set(x, y, z);
+      body.velocity.set(dx * 19, 1.2, dz * 19);
+      body.userData = { kind: "projectile", owner, spent: false };
+      world.addBody(body);
+
+      const item = { body, mesh, owner, life: 2.2, spent: false };
+      body.addEventListener("collide", event => hitTarget(item, event.body));
+      projectiles.push(item);
     }
-  }
 
-  function drawMech(x, y, color, aim, size = 1) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(aim);
-    ctx.scale(size, size);
+    function hitTarget(projectile, targetBody) {
+      if (projectile.spent) return;
+      const data = targetBody.userData || {};
+      projectile.spent = true;
 
-    ctx.fillStyle = "#18202b";
-    ctx.fillRect(-26, -18, 12, 36);
-    ctx.fillRect(14, -18, 12, 36);
-
-    ctx.fillStyle = color;
-    ctx.fillRect(-16, -19, 32, 38);
-
-    ctx.fillStyle = "#d8e4f2";
-    ctx.fillRect(-8, -12, 16, 8);
-
-    ctx.fillStyle = "#273345";
-    ctx.fillRect(7, -5, 34, 10);
-
-    ctx.restore();
-  }
-
-  function drawBar(x, y, width, height, amount, color) {
-    ctx.fillStyle = "#273343";
-    ctx.fillRect(x, y, width, height);
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, width * clamp(amount, 0, 1), height);
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "#263342";
-    ctx.fillRect(0, 0, W, H);
-
-    // Streets and lane markings
-    ctx.fillStyle = "#303d4d";
-    ctx.fillRect(0, 235, W, 130);
-    ctx.fillRect(435, 0, 95, H);
-
-    ctx.strokeStyle = "#8190a0";
-    ctx.setLineDash([18, 18]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 300);
-    ctx.lineTo(W, 300);
-    ctx.moveTo(482, 0);
-    ctx.lineTo(482, H);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Buildings
-    for (const building of buildings) {
-      if (building.hp <= 0) {
-        ctx.fillStyle = "#343a40";
-        ctx.fillRect(building.x, building.y, building.w, building.h);
-        ctx.fillStyle = "#66717b";
-        ctx.fillRect(building.x + 8, building.y + building.h - 15, building.w - 16, 10);
-        continue;
+      if (projectile.owner === "player" && data.kind === "enemy") {
+        rival.hp -= 18;
+        data.hp = rival.hp;
+        if (rival.hp <= 0) finish("RIVAL MECH DISABLED");
       }
 
-      ctx.fillStyle = building.color;
-      ctx.fillRect(building.x, building.y, building.w, building.h);
-      ctx.fillStyle = "#293847";
+      if (projectile.owner === "enemy" && data.kind === "player") {
+        player.hp -= 8;
+      }
 
-      for (let x = building.x + 12; x < building.x + building.w - 8; x += 25) {
-        for (let y = building.y + 14; y < building.y + building.h - 15; y += 27) {
-          ctx.fillRect(x, y, 12, 14);
+      if (projectile.owner === "player" && data.kind === "building" && mode === "ROGUE") {
+        data.hp -= 24;
+        alert = Math.min(100, alert + 12);
+        if (data.hp <= 0) {
+          data.removed = true;
+          data.mesh.material.color.set(0x514b4a);
+          if (data.windows) data.windows.visible = false;
         }
       }
 
-      ctx.fillStyle = "#111a25";
-      ctx.fillRect(building.x, building.y - 9, building.w, 5);
-      ctx.fillStyle = "#74e0a0";
-      ctx.fillRect(building.x, building.y - 9, building.w * (building.hp / building.max), 5);
-    }
-
-    // Cars
-    for (const car of cars) {
-      if (car.hp <= 0) {
-        ctx.fillStyle = "#49464a";
-        ctx.fillRect(car.x, car.y, car.w, car.h);
-        ctx.fillStyle = "#ff9c4b";
-        ctx.fillRect(car.x + 4, car.y + 5, 8, 5);
-        continue;
+      if (projectile.owner === "player" && (data.kind === "car" || data.kind === "police")) {
+        if (mode === "ROGUE" || data.kind === "police") {
+          data.hp -= 18;
+          targetBody.applyImpulse(new CANNON.Vec3(
+            targetBody.position.x - player.body.position.x, 2,
+            targetBody.position.z - player.body.position.z
+          ), targetBody.position);
+          if (data.kind === "car") alert = Math.min(100, alert + 8);
+          if (data.hp <= 0) data.removed = true;
+        }
       }
 
-      ctx.fillStyle = "#111820";
-      ctx.fillRect(car.x - 3, car.y + 2, car.w + 6, car.h - 4);
-      ctx.fillStyle = car.color;
-      ctx.fillRect(car.x, car.y, car.w, car.h);
-      ctx.fillStyle = "#b7d7df";
-      ctx.fillRect(car.x + 10, car.y + 4, 18, 8);
+      if (data.kind === "police" && projectile.owner === "enemy") {
+        data.hp -= 10;
+        if (data.hp <= 0) data.removed = true;
+      }
     }
 
-    // Citizens evacuate safely off-screen.
-    ctx.fillStyle = "#b9f5d0";
-    ctx.font = "13px system-ui";
-    ctx.fillText("EVACUATION IN PROGRESS  →", 18, 28);
+    function shootPlayer() {
+      let dx = 0, dz = -1;
 
-    if (enemy.hp > 0) {
-      drawMech(
-        enemy.x, enemy.y, "#bd5362",
-        Math.atan2(player.y - enemy.y, player.x - enemy.x),
-        1.15
+      if (mode === "DEFENDER" && rival.hp > 0) {
+        dx = rival.body.position.x - player.body.position.x;
+        dz = rival.body.position.z - player.body.position.z;
+      } else {
+        dx = player.facingX ?? 0;
+        dz = player.facingZ ?? -1;
+      }
+
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len; dz /= len;
+      makeProjectile(
+        "player",
+        player.body.position.x + dx * 1.15,
+        1.5,
+        player.body.position.z + dz * 1.15,
+        dx, dz
       );
     }
 
-    drawMech(
-      player.x, player.y,
-      player.side === "ROGUE" ? "#d58b3e" : "#53b6a3",
-      Math.atan2(mouse.y - player.y, mouse.x - player.x)
-    );
-
-    // Police units
-    for (const cop of police) {
-      ctx.fillStyle = "#6bdcff";
-      ctx.beginPath();
-      ctx.arc(cop.x, cop.y, 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#16303d";
-      ctx.fillRect(cop.x - 9, cop.y - 5, 18, 10);
-      ctx.fillStyle = "#dffaff";
-      ctx.fillRect(cop.x - 5, cop.y - 3, 10, 3);
+    function shootEnemy() {
+      const dx = player.body.position.x - rival.body.position.x;
+      const dz = player.body.position.z - rival.body.position.z;
+      makeProjectile(
+        "enemy",
+        rival.body.position.x + dx * 0.08,
+        1.5,
+        rival.body.position.z + dz * 0.08,
+        dx, dz
+      );
     }
 
-    // Projectiles
-    for (const bullet of bullets) {
-      ctx.fillStyle = bullet.color;
-      ctx.beginPath();
-      ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
-      ctx.fill();
+    let policeCount = 0;
+    function spawnPolice() {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      makeCar(side * 42, (Math.random() - 0.5) * 48, 0x263b54, true);
+      policeCount++;
     }
 
-    // HUD
-    ctx.fillStyle = "rgba(8,12,20,.82)";
-    ctx.fillRect(12, 42, 245, 96);
-
-    ctx.fillStyle = "#eef3ff";
-    ctx.font = "bold 16px system-ui";
-    ctx.fillText("SIDE: " + player.side + "  (R to switch)", 24, 67);
-
-    ctx.font = "14px system-ui";
-    ctx.fillText("MECH", 24, 91);
-    drawBar(76, 80, 160, 12, player.hp / 100, "#56d7ab");
-
-    ctx.fillText("RIVAL", 24, 113);
-    drawBar(76, 102, 160, 12, enemy.hp / enemy.maxHp, "#e76d7d");
-
-    ctx.fillText("ALERT", 24, 135);
-    drawBar(76, 124, 160, 9, alert / 100, "#f2bc4b");
-
-    ctx.fillStyle = "#eef3ff";
-    ctx.fillText("SCORE  " + score, W - 145, 28);
-
-    if (gameOver) {
-      ctx.fillStyle = "rgba(5,8,14,.78)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#fff";
-      ctx.textAlign = "center";
-      ctx.font = "bold 32px system-ui";
-      ctx.fillText(ending, W / 2, H / 2);
-      ctx.font = "16px system-ui";
-      ctx.fillText("Refresh the page to play again", W / 2, H / 2 + 36);
-      ctx.textAlign = "left";
+    function finish(text) {
+      gameOver = true;
+      message.textContent = text + " — refresh to play again";
+      message.style.display = "flex";
     }
-  }
 
-  function loop(time) {
-    const dt = Math.min((time - lastTime) / 1000 || 0, 0.033);
-    lastTime = time;
-    update(dt);
-    draw();
-    requestAnimationFrame(loop);
-  }
+    // Bodies marked removed during collisions are safely removed after the physics step.
+    function cleanupRemoved() {
+      for (const body of buildings) {
+        if (body.userData.removed && world.bodies.includes(body)) {
+          world.removeBody(body);
+        }
+      }
 
-  requestAnimationFrame(loop);
-</script>
+      for (const item of vehicles) {
+        if (item.body.userData.removed && !item.removed) {
+          item.removed = true;
+          world.removeBody(item.body);
+          scene.remove(item.mesh);
+        }
+      }
+
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        if (p.spent || p.life <= 0) {
+          world.removeBody(p.body);
+          scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    let last = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.033);
+      last = now;
+
+      if (!gameOver) {
+        const move = inputVector();
+
+        if (Math.hypot(move.x, move.z) > 0.05) {
+          player.facingX = move.x;
+          player.facingZ = move.z;
+        }
+
+        const desiredX = move.x * 6.5;
+        const desiredZ = move.z * 6.5;
+        player.body.applyForce(
+          new CANNON.Vec3(
+            (desiredX - player.body.velocity.x) * player.body.mass * 3.4,
+            0,
+            (desiredZ - player.body.velocity.z) * player.body.mass * 3.4
+          ),
+          player.body.position
+        );
+
+        // Rival pursues the player.
+        const ex = player.body.position.x - rival.body.position.x;
+        const ez = player.body.position.z - rival.body.position.z;
+        const el = Math.hypot(ex, ez) || 1;
+        rival.body.applyForce(
+          new CANNON.Vec3(ex / el * rival.body.mass * 2.0, 0, ez / el * rival.body.mass * 2.0),
+          rival.body.position
+        );
+
+        fireCooldown -= dt;
+        if (fireHeld && fireCooldown <= 0) {
+          shootPlayer();
+          fireCooldown = 0.32;
+        }
+
+        enemyCooldown -= dt;
+        if (enemyCooldown <= 0 && rival.hp > 0) {
+          shootEnemy();
+          enemyCooldown = 2.4;
+        }
+
+        // Cars have real rigid-body collisions. Police cars chase once the alert rises.
+        for (const car of vehicles) {
+          if (car.removed || !car.police) continue;
+          const dx = player.body.position.x - car.body.position.x;
+          const dz = player.body.position.z - car.body.position.z;
+          const len = Math.hypot(dx, dz) || 1;
+          car.body.applyForce(
+            new CANNON.Vec3(dx / len * car.body.mass * 1.15, 0, dz / len * car.body.mass * 1.15),
+            car.body.position
+          );
+        }
+
+        policeSpawnTimer -= dt;
+        if (alert >= 25 && policeCount < 3 && policeSpawnTimer <= 0) {
+          spawnPolice();
+          policeSpawnTimer = 5;
+        }
+
+        // Pedestrians flee toward the edge of the map; collision filters keep them safe.
+        for (const ped of pedestrians) {
+          if (ped.safe) continue;
+          const b = ped.body;
+          let vx = b.position.x >= 0 ? 1 : -1;
+          let vz = b.position.z >= 0 ? 1 : -1;
+
+          const px = b.position.x - player.body.position.x;
+          const pz = b.position.z - player.body.position.z;
+          const pd = Math.hypot(px, pz);
+
+          if (pd < 12) {
+            vx += px / (pd || 1) * 2.5;
+            vz += pz / (pd || 1) * 2.5;
+          }
+
+          for (const car of vehicles) {
+            if (car.removed) continue;
+            const cx = b.position.x - car.body.position.x;
+            const cz = b.position.z - car.body.position.z;
+            const cd = Math.hypot(cx, cz);
+            if (cd < 5) {
+              vx += cx / (cd || 1) * 2;
+              vz += cz / (cd || 1) * 2;
+            }
+          }
+
+          const vl = Math.hypot(vx, vz) || 1;
+          b.velocity.x = vx / vl * 2.1;
+          b.velocity.z = vz / vl * 2.1;
+
+          if (Math.abs(b.position.x) > 49 || Math.abs(b.position.z) > 49) {
+            ped.safe = true;
+            b.velocity.set(0, 0, 0);
+            b.position.y = -20;
+            ped.mesh.visible = false;
+          }
+        }
+
+        for (const p of projectiles) p.life -= dt;
+        world.step(1 / 60, dt, 3);
+        cleanupRemoved();
+      }
+
+      // Sync physics bodies to their Three.js models.
+      player.mesh.position.set(player.body.position.x, player.body.position.y - 1.05, player.body.position.z);
+      player.mesh.rotation.y = Math.atan2(-(player.facingX ?? 0), -(player.facingZ ?? -1));
+
+      rival.mesh.position.set(rival.body.position.x, rival.body.position.y - 1.05, rival.body.position.z);
+      rival.mesh.rotation.y = Math.atan2(
+        -(player.body.position.x - rival.body.position.x),
+        -(player.body.position.z - rival.body.position.z)
+      );
+
+      for (const car of vehicles) {
+        if (car.removed) continue;
+        car.mesh.position.copy(car.body.position);
+        car.mesh.quaternion.copy(car.body.quaternion);
+      }
+
+      for (const ped of pedestrians) {
+        if (ped.safe) continue;
+        ped.mesh.position.set(ped.body.position.x, ped.body.position.y - 0.72, ped.body.position.z);
+      }
+
+      for (const p of projectiles) {
+        p.mesh.position.copy(p.body.position);
+      }
+
+      const target = player.body.position;
+      const camGoal = new THREE.Vector3(target.x, target.y + 11, target.z + 17);
+      camera.position.lerp(camGoal, 0.09);
+      camera.lookAt(target.x, target.y + 0.5, target.z - 2);
+
+      document.querySelector("#health").textContent = "MECH: " + Math.max(0, Math.ceil(player.hp));
+      document.querySelector("#rival").textContent = "RIVAL: " + Math.max(0, Math.ceil(rival.hp));
+      document.querySelector("#alert").textContent = "CITY ALERT: " + Math.floor(alert);
+      document.querySelector("#evac").textContent =
+        "EVACUATED: " + pedestrians.filter(p => p.safe).length + "/" + pedestrians.length;
+
+      if (player.hp <= 0 && !gameOver) finish("YOUR MECH IS DISABLED");
+
+      renderer.render(scene, camera);
+    }
+
+    player.facingX = 0;
+    player.facingZ = -1;
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    });
+
+    requestAnimationFrame(animate);
+  </script>
 </body>
 </html>
