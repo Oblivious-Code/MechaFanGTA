@@ -7,7 +7,7 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+        "three": "https://unpkg.com"
       }
     }
   </script>
@@ -240,6 +240,7 @@
     scene.add(ground);
 
     const buildingColliders = [];
+    const buildingMeshes = []; // Used by camera raycaster
     const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
 
     for (let x = -72; x <= 72; x += BLOCK_STEP) {
@@ -256,6 +257,7 @@
         b.castShadow = true;
         b.receiveShadow = true;
         scene.add(b);
+        buildingMeshes.push(b);
         buildingColliders.push({ x, z, halfW: w / 2 + 2.2 });
       }
     }
@@ -285,56 +287,86 @@
       );
       leftLeg.position.set(-1.0, 1.5, 0);
       leftLeg.castShadow = true;
+      root.add(leftLeg);
 
-      const rightLeg = leftLeg.clone();
-      rightLeg.position.x = 1.0;
-
-      const armGun = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.9, 3.2),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65 })
+      const rightLeg = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 3.0, 1.3),
+        new THREE.MeshStandardMaterial({ color: 0x475569 })
       );
-      armGun.position.set(2.1, 4.6, 0.8);
-      armGun.castShadow = true;
+      rightLeg.position.set(1.0, 1.5, 0);
+      rightLeg.castShadow = true;
+      root.add(rightLeg);
 
-      root.add(leftLeg, rightLeg, armGun);
+      const leftArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 2.8, 1.1),
+        new THREE.MeshStandardMaterial({ color: primaryColor })
+      );
+      leftArm.position.set(-2.3, 4.4, 0.4);
+      leftArm.castShadow = true;
+      root.add(leftArm);
+
+      const rightArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 2.8, 1.1),
+        new THREE.MeshStandardMaterial({ color: primaryColor })
+      );
+      rightArm.position.set(2.3, 4.4, 0.4);
+      rightArm.castShadow = true;
+      root.add(rightArm);
+
       root.scale.setScalar(scale);
-      return { root, leftLeg, rightLeg, torso };
+      scene.add(root);
+      return { root, torso, head, leftLeg, rightLeg, leftArm, rightArm };
     }
-
-    const player = createMecha(0x38bdf8, 0x7dd3fc, 1.0);
-    player.root.position.set(0, 0, 10);
-    scene.add(player.root);
-
-    const rival = createMecha(0xef4444, 0xfca5a5, 1.15);
+    const player = createMecha(0x0ea5e9, 0x38bdf8, 1);
+    const rival = createMecha(0xef4444, 0xfbbf24, 1.05);
     rival.root.position.set(0, 0, -45);
-    scene.add(rival.root);
 
-    // Physics Cars
+    const state = {
+      playerHp: 100,
+      rivalHp: 100,
+      chaos: 0,
+      playerVy: 0,
+      grounded: true,
+      boosting: false,
+      walkPhase: 0,
+      fireCooldown: 0,
+      slamCooldown: 0,
+      rivalFireCooldown: 1.5,
+      rivalWalkPhase: 0,
+      joyX: 0,
+      joyY: 0,
+      // camYaw is now an offset relative to the mecha's back (0 = directly behind mecha)
+      camYaw: 0,
+      camPitch: 0.34,
+      camDist: 17
+    };
+
+    // Traffic Cars
     const cars = [];
-    const carGeo = new THREE.BoxGeometry(2.3, 1.35, 4.3);
-    const carColors = [0xf59e0b, 0x10b981, 0xec4899, 0xe2e8f0, 0x6366f1];
+    const carColors = [0xf43f5e, 0xeab308, 0x10b981, 0xa855f7, 0xf97316, 0xec4899];
+    const carGeo = new THREE.BoxGeometry(2.6, 1.4, 4.6);
+    const lanes = [-54, -18, 18, 54];
 
-    for (let i = 0; i < 20; i++) {
-      const horizontal = i % 2 === 0;
-      const lanePos = ((i % 5) - 2) * 36 + 18;
-      const car = new THREE.Mesh(
-        carGeo,
-        new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.35, metalness: 0.2 })
-      );
-      car.castShadow = true;
-      car.receiveShadow = true;
-      if (horizontal) {
-        car.position.set((i * 19) % 160 - 80, 0.68, lanePos);
-        car.rotation.y = Math.PI / 2;
-      } else {
-        car.position.set(lanePos, 0.68, (i * 23) % 160 - 80);
-      }
-      scene.add(car);
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.4 });
+      const mesh = new THREE.Mesh(carGeo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const alongX = i % 2 === 0;
+      const lane = lanes[i % lanes.length];
+      const dir = (i % 4 < 2) ? 1 : -1;
+      const posAlong = (Math.random() - 0.5) * 160;
+
+      mesh.position.set(alongX ? posAlong : lane, 0.7, alongX ? lane : posAlong);
+      mesh.rotation.y = alongX ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (dir > 0 ? 0 : Math.PI);
+      scene.add(mesh);
+
       cars.push({
-        mesh: car,
-        horizontal,
-        dir: i % 3 === 0 ? -1 : 1,
-        cruiseSpeed: 12 + (i % 6),
+        mesh,
+        alongX,
+        lane,
+        dir,
+        speed: 12 + Math.random() * 8,
         vx: 0,
         vy: 0,
         vz: 0,
@@ -343,23 +375,26 @@
       });
     }
 
-    // Physics Pedestrians
+    // Pedestrians
     const pedestrians = [];
-    const pedGeo = new THREE.CapsuleGeometry(0.35, 1.0, 4, 8);
-    const pedMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+    const pedGeo = new THREE.CapsuleGeometry(0.35, 0.9, 4, 8);
+    const pedColors = [0xfde047, 0x67e8f9, 0xfda4af, 0x86efac, 0xc4b5fd];
 
-    for (let i = 0; i < 32; i++) {
-      const ped = new THREE.Mesh(pedGeo, pedMat);
-      const angle = (i / 32) * Math.PI * 2;
-      const radius = 16 + (i % 5) * 18;
-      ped.position.set(Math.cos(angle) * radius, 0.85, Math.sin(angle) * radius);
-      ped.castShadow = true;
-      scene.add(ped);
+    for (let i = 0; i < 36; i++) {
+      const mesh = new THREE.Mesh(
+        pedGeo,
+        new THREE.MeshStandardMaterial({ color: pedColors[i % pedColors.length] })
+      );
+      mesh.castShadow = true;
+      const angle = Math.random() * Math.PI * 2;
+      const rad = 12 + Math.random() * 75;
+      mesh.position.set(Math.cos(angle) * rad, 0.85, Math.sin(angle) * rad);
+      scene.add(mesh);
+
       pedestrians.push({
-        mesh: ped,
-        angle,
-        radius,
-        cruiseSpeed: 0.25 + (i % 4) * 0.06,
+        mesh,
+        dirX: Math.cos(angle),
+        dirZ: Math.sin(angle),
         vx: 0,
         vy: 0,
         vz: 0,
@@ -369,124 +404,104 @@
       });
     }
 
-    // Debris & Shockwaves
-    const debris = [];
-    const debrisGeo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
+    // Effects, Debris & Projectiles
+    const projectiles = [];
+    const debrisList = [];
+    const shockwaves = [];
+    const projGeo = new THREE.SphereGeometry(0.45, 8, 8);
+    const debrisGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
 
-    function spawnDebris(origin, count, speedScale = 1) {
+    function spawnDebris(origin, count = 6, scale = 1) {
       for (let i = 0; i < count; i++) {
         const mesh = new THREE.Mesh(
           debrisGeo,
-          new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xfbbf24 : 0x94a3b8, roughness: 0.6 })
+          new THREE.MeshStandardMaterial({ color: Math.random() > 0.5 ? 0xf97316 : 0x94a3b8 })
         );
         mesh.position.copy(origin);
-        mesh.castShadow = true;
+        mesh.scale.setScalar(scale * (0.6 + Math.random() * 0.8));
         scene.add(mesh);
-        const angle = Math.random() * Math.PI * 2;
-        const spd = (6 + Math.random() * 14) * speedScale;
-        debris.push({
+        debrisList.push({
           mesh,
-          vx: Math.cos(angle) * spd,
-          vy: (6 + Math.random() * 11) * speedScale,
-          vz: Math.sin(angle) * spd,
-          rx: (Math.random() - 0.5) * 12,
-          ry: (Math.random() - 0.5) * 12,
-          life: 1.6 + Math.random() * 0.8
+          vx: (Math.random() - 0.5) * 20,
+          vy: 5 + Math.random() * 14,
+          vz: (Math.random() - 0.5) * 20,
+          life: 0.7 + Math.random() * 0.5
         });
       }
     }
 
-    const shockwaves = [];
-    const ringGeo = new THREE.RingGeometry(0.8, 1.35, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-
-    function spawnShockwave(pos, maxRadius = 22, color = 0x38bdf8) {
-      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
-      const mesh = new THREE.Mesh(ringGeo, mat);
-      mesh.position.set(pos.x, 0.25, pos.z);
-      scene.add(mesh);
-      shockwaves.push({ mesh, mat, radius: 1, maxRadius });
+    function spawnShockwave(origin, maxRadius = 20, color = 0xf59e0b) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.4, 24),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(origin.x, 0.15, origin.z);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, radius: 1, maxRadius, life: 0.45, maxLife: 0.45 });
     }
 
-    function applyBlastImpulse(center, radius, force) {
-      spawnShockwave(center, radius, 0xf59e0b);
-      spawnDebris(new THREE.Vector3(center.x, 1.5, center.z), 10, force / 24);
-
+    function applyBlastImpulse(origin, radius, force) {
+      spawnShockwave(origin, radius, 0xf59e0b);
       for (const car of cars) {
-        const dx = car.mesh.position.x - center.x;
-        const dz = car.mesh.position.z - center.z;
+        const dx = car.mesh.position.x - origin.x;
+        const dz = car.mesh.position.z - origin.z;
         const dist = Math.hypot(dx, dz);
         if (dist < radius && dist > 0.01) {
           const falloff = 1 - dist / radius;
-          car.vx += (dx / dist) * force * falloff;
-          car.vz += (dz / dist) * force * falloff;
-          car.vy += 6.5 * falloff;
-          car.angVel += (Math.random() > 0.5 ? 1 : -1) * 9 * falloff;
+          car.vx += (dx / dist) * force * falloff * 1.4;
+          car.vz += (dz / dist) * force * falloff * 1.4;
+          car.vy += (8 + force * 0.45) * falloff;
+          car.angVel += (Math.random() > 0.5 ? 1 : -1) * 12 * falloff;
           car.launched = true;
-          state.chaos += 15;
+          state.chaos += 20;
         }
       }
-
       for (const ped of pedestrians) {
-        const dx = ped.mesh.position.x - center.x;
-        const dz = ped.mesh.position.z - center.z;
+        const dx = ped.mesh.position.x - origin.x;
+        const dz = ped.mesh.position.z - origin.z;
         const dist = Math.hypot(dx, dz);
         if (dist < radius && dist > 0.01) {
           const falloff = 1 - dist / radius;
-          ped.vx += (dx / dist) * force * 1.15 * falloff;
-          ped.vz += (dz / dist) * force * 1.15 * falloff;
-          ped.vy += 11 * falloff;
-          ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 14;
+          ped.vx = (dx / dist) * force * falloff * 1.5;
+          ped.vz = (dz / dist) * force * falloff * 1.5;
+          ped.vy = (10 + force * 0.5) * falloff;
+          ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 16 * falloff;
           ped.ragdoll = true;
-          ped.panicTimer = 4.0;
+          ped.panicTimer = 4.5;
           state.chaos += 10;
-        } else if (dist < radius * 1.8) {
-          ped.panicTimer = 3.5;
+        }
+      }
+      if (state.rivalHp > 0) {
+        const distToRival = origin.distanceTo(rival.root.position);
+        if (distToRival < radius) {
+          state.rivalHp = Math.max(0, state.rivalHp - Math.round(18 * (1 - distToRival / radius)));
+          spawnDebris(rival.root.position.clone().add(new THREE.Vector3(0, 4, 0)), 8, 1);
         }
       }
     }
 
-    // Projectiles
-    const projectiles = [];
-    const projGeo = new THREE.SphereGeometry(0.45, 8, 8);
-
-    function spawnProjectile(origin, dir, isPlayer, color) {
-      const mesh = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color }));
+    function shootProjectile(origin, dir, isPlayer, color) {
+      const mesh = new THREE.Mesh(
+        projGeo,
+        new THREE.MeshBasicMaterial({ color })
+      );
       mesh.position.copy(origin);
       scene.add(mesh);
       projectiles.push({
         mesh,
-        vel: dir.clone().normalize().multiplyScalar(isPlayer ? 72 : 44),
+        vel: dir.clone().multiplyScalar(68),
         isPlayer,
-        life: 2.2
+        life: 1.6
       });
     }
 
-    // State & Controls
-    const state = {
-      playerHp: 100,
-      rivalHp: 100,
-      chaos: 0,
-      playerVy: 0,
-      grounded: true,
-      fireCooldown: 0,
-      slamCooldown: 0,
-      rivalFireCooldown: 1.5,
-      walkPhase: 0,
-      joyX: 0,
-      joyY: 0,
-      boosting: false,
-      camYaw: 0,       // Fixed at whatever angle you turn it to until turned again
-      camPitch: 0.42,
-      camDist: 26
-    };
-
     function triggerFire() {
       if (state.fireCooldown > 0) return;
-      state.fireCooldown = 0.2;
-      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(player.root.quaternion);
-      const origin = player.root.position.clone().add(new THREE.Vector3(0, 4.8, 0)).addScaledVector(forward, 2.6);
-      spawnProjectile(origin, forward, true, 0x38bdf8);
+      state.fireCooldown = 0.24;
+      const forward = new THREE.Vector3(Math.sin(player.root.rotation.y), 0, Math.cos(player.root.rotation.y));
+      const muzzle = player.root.position.clone().add(new THREE.Vector3(0, 4.8, 0)).addScaledVector(forward, 2.4);
+      shootProjectile(muzzle, forward, true, 0x38bdf8);
     }
 
     function triggerBoost() {
@@ -561,7 +576,7 @@
     joystickZone.addEventListener('pointercancel', releaseJoystick);
     window.addEventListener('pointercancel', releaseJoystick);
 
-    // Camera Look (stays where you turn it)
+    // Camera Look (adjusts yaw offset relative to mecha's back)
     let cameraPointerId = null;
     let lastLookX = 0;
     let lastLookY = 0;
@@ -591,18 +606,16 @@
     }
 
     lookZone.addEventListener('pointerup', releaseCameraLook);
-    lookZone.addEventListener('pointercancel', releaseCameraLook);
-
-    const keys = new Set();
-    window.addEventListener('keydown', (e) => {
-      keys.add(e.code);
-      if (e.code === 'Space') triggerBoost();
-      if (e.code === 'KeyF') triggerFire();
-      if (e.code === 'KeyE') triggerShockwave();
-    });
-    window.addEventListener('keyup', (e) => keys.delete(e.code));
-
-    function resolveBuildingCollision(pos, radius = 2.2) {
+lookZone.addEventListener('pointercancel', releaseCameraLook);
+const keys = new Set();
+window.addEventListener('keydown', (e) => {
+keys.add(e.code);
+if (e.code === 'Space') triggerBoost();
+if (e.code === 'KeyF') triggerFire();
+if (e.code === 'KeyE') triggerShockwave();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+        function resolveBuildingCollision(pos, radius = 2.2) {
       for (const b of buildingColliders) {
         const limit = b.halfW - 2.2 + radius;
         const dx = pos.x - b.x;
@@ -626,6 +639,13 @@
     const worldUp = new THREE.Vector3(0, 1, 0);
     const moveDir = new THREE.Vector3();
     const prevPlayerPos = new THREE.Vector3();
+
+    // Camera raycasting & smooth distance tracking
+    const camRaycaster = new THREE.Raycaster();
+    const camDir = new THREE.Vector3();
+    const targetPoint = new THREE.Vector3();
+    const desiredCamPos = new THREE.Vector3();
+    let currentCamDist = state.camDist;
 
     function animate() {
       requestAnimationFrame(animate);
@@ -652,7 +672,9 @@
       const mag = Math.min(1, rawMag);
 
       if (mag > 0.06 && rawMag > 1e-5) {
-        camForward.set(Math.sin(state.camYaw), 0, Math.cos(state.camYaw)).normalize();
+        // Movement is relative to the current world camera angle (mecha yaw + user offset)
+        const activeCamYaw = player.root.rotation.y + state.camYaw;
+        camForward.set(Math.sin(activeCamYaw), 0, Math.cos(activeCamYaw)).normalize();
         camRight.crossVectors(camForward, worldUp).normalize();
 
         moveDir
@@ -664,12 +686,12 @@
         const speed = (state.boosting ? 36 : 19) * mag;
         player.root.position.addScaledVector(moveDir, speed * dt);
 
-        // Mecha turns toward movement direction without changing state.camYaw
+        // Smoothly steer the mecha toward the movement direction (turn rate damped so camera doesn't whip wildly)
         const targetYaw = Math.atan2(moveDir.x, moveDir.z);
         let diff = targetYaw - player.root.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        player.root.rotation.y += diff * Math.min(1, 16 * dt);
+        player.root.rotation.y += diff * Math.min(1, 5.5 * dt);
 
         state.walkPhase += dt * (state.boosting ? 18 : 10) * mag;
       } else {
@@ -703,235 +725,277 @@
         toPlayer.y = 0;
         const dist = toPlayer.length();
         if (dist > 0.1) {
-          toPlayer.normalize();
-          rival.root.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
-          if (dist > 18) {
-            rival.root.position.addScaledVector(toPlayer, 9.5 * dt);
-            resolveBuildingCollision(rival.root.position, 2.6);
+          const dir = toPlayer.clone().divideScalar(dist);
+          const targetRivalYaw = Math.atan2(dir.x, dir.z);
+          let rDiff = targetRivalYaw - rival.root.rotation.y;
+          while (rDiff > Math.PI) rDiff -= Math.PI * 2;
+          while (rDiff < -Math.PI) rDiff += Math.PI * 2;
+          rival.root.rotation.y += rDiff * Math.min(1, 6 * dt);
+
+          if (dist > 22) {
+            rival.root.position.addScaledVector(dir, 12 * dt);
+            state.rivalWalkPhase += dt * 8;
+          } else {
+            state.rivalWalkPhase = 0;
+          }
+          rival.leftLeg.rotation.x = Math.sin(state.rivalWalkPhase) * 0.5;
+          rival.rightLeg.rotation.x = -Math.sin(state.rivalWalkPhase) * 0.5;
+
+          state.rivalFireCooldown -= dt;
+          if (state.rivalFireCooldown <= 0 && dist < 85) {
+            state.rivalFireCooldown = 1.6;
+            const muzzle = rival.root.position.clone().add(new THREE.Vector3(0, 5.0, 0)).addScaledVector(dir, 2.5);
+            shootProjectile(muzzle, dir, false, 0xfbbf24);
           }
         }
-        state.rivalFireCooldown -= dt;
-        if (state.rivalFireCooldown <= 0 && dist < 95) {
-          state.rivalFireCooldown = 1.6;
-          const origin = rival.root.position.clone().add(new THREE.Vector3(0, 5.2, 0));
-          const aim = new THREE.Vector3().subVectors(player.root.position.clone().add(new THREE.Vector3(0, 4.2, 0)), origin);
-          spawnProjectile(origin, aim, false, 0xfb7185);
+        resolveBuildingCollision(rival.root.position, 2.4);
+      } else {
+        rival.root.rotation.z = THREE.MathUtils.lerp(rival.root.rotation.z, Math.PI / 2, 4 * dt);
+      }
+
+      // Cars Update & Mecha Smashing
+      for (const car of cars) {
+        if (car.launched) {
+          car.vy -= 26 * dt;
+          car.mesh.position.x += car.vx * dt;
+          car.mesh.position.y += car.vy * dt;
+          car.mesh.position.z += car.vz * dt;
+          car.mesh.rotation.x += car.angVel * dt;
+          car.mesh.rotation.z += car.angVel * 0.7 * dt;
+
+          if (car.mesh.position.y <= 0.7) {
+            car.mesh.position.y = 0.7;
+            car.vy = 0;
+            car.vx *= 0.82;
+            car.vz *= 0.82;
+            car.angVel *= 0.8;
+            if (Math.hypot(car.vx, car.vz) < 1.2) {
+              car.launched = false;
+              car.mesh.rotation.set(
+                0,
+                car.alongX ? (car.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (car.dir > 0 ? 0 : Math.PI),
+                0
+              );
+            }
+          }
+        } else {
+          if (car.alongX) {
+            car.mesh.position.x += car.dir * car.speed * dt;
+            if (Math.abs(car.mesh.position.x) > 95) car.mesh.position.x = -car.dir * 95;
+          } else {
+            car.mesh.position.z += car.dir * car.speed * dt;
+            if (Math.abs(car.mesh.position.z) > 95) car.mesh.position.z = -car.dir * 95;
+          }
+        }
+
+        const dx = car.mesh.position.x - player.root.position.x;
+        const dz = car.mesh.position.z - player.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 4.2 && player.root.position.y < 4.5) {
+          const pushX = dist > 0.01 ? dx / dist : Math.sin(player.root.rotation.y);
+          const pushZ = dist > 0.01 ? dz / dist : Math.cos(player.root.rotation.y);
+          const impact = Math.max(18, mechaSpeed * 1.35);
+          car.vx = pushX * impact;
+          car.vz = pushZ * impact;
+          car.vy = 9 + impact * 0.25;
+          car.angVel = (Math.random() > 0.5 ? 1 : -1) * 11;
+          car.launched = true;
+          spawnDebris(car.mesh.position, 6, 0.85);
+          state.chaos += 15;
         }
       }
 
-      // Cars with physics knockback & spin
-      for (const car of cars) {
-        if (car.launched || Math.hypot(car.vx, car.vz) > 0.4 || car.mesh.position.y > 0.72) {
-          car.mesh.position.x += car.vx * dt;
-          car.mesh.position.z += car.vz * dt;
-          car.vy -= 28 * dt;
-          car.mesh.position.y += car.vy * dt;
-          car.mesh.rotation.y += car.angVel * dt;
+      // Pedestrians Update & Mecha Launching
+      for (const ped of pedestrians) {
+        if (ped.ragdoll) {
+          ped.vy -= 26 * dt;
+          ped.mesh.position.x += ped.vx * dt;
+          ped.mesh.position.y += ped.vy * dt;
+          ped.mesh.position.z += ped.vz * dt;
+          ped.mesh.rotation.x += ped.rollVel * dt;
+          ped.mesh.rotation.z += ped.rollVel * 0.6 * dt;
 
-          if (car.mesh.position.y <= 0.68) {
-            car.mesh.position.y = 0.68;
-            if (car.vy < -3) car.vy = -car.vy * 0.35;
-            else car.vy = 0;
+          if (ped.mesh.position.y <= 0.85) {
+            ped.mesh.position.y = 0.85;
+            ped.vy = 0;
+            ped.vx *= 0.8;
+            ped.vz *= 0.8;
+            ped.rollVel *= 0.75;
+            if (Math.hypot(ped.vx, ped.vz) < 0.8) {
+              ped.ragdoll = false;
+              ped.mesh.rotation.set(0, 0, 0);
+            }
           }
-
-          const drag = Math.exp(-2.6 * dt);
-          car.vx *= drag;
-          car.vz *= drag;
-          car.angVel *= drag;
-          resolveBuildingCollision(car.mesh.position, 2.2);
         } else {
-          if (car.horizontal) {
-            car.mesh.position.x += car.dir * car.cruiseSpeed * dt;
-            if (Math.abs(car.mesh.position.x) > 95) car.dir *= -1;
-          } else {
-            car.mesh.position.z += car.dir * car.cruiseSpeed * dt;
-            if (Math.abs(car.mesh.position.z) > 95) car.dir *= -1;
-          }
+          if (ped.panicTimer > 0) ped.panicTimer -= dt;
+          const walkSpeed = ped.panicTimer > 0 ? 7.5 : 2.6;
+          ped.mesh.position.x += ped.dirX * walkSpeed * dt;
+          ped.mesh.position.z += ped.dirZ * walkSpeed * dt;
+          if (Math.abs(ped.mesh.position.x) > 92) ped.dirX *= -1;
+          if (Math.abs(ped.mesh.position.z) > 92) ped.dirZ *= -1;
         }
 
-        const cdx = car.mesh.position.x - player.root.position.x;
-        const cdz = car.mesh.position.z - player.root.position.z;
-        const cdist = Math.hypot(cdx, cdz);
-        if (cdist < 4.3 && player.root.position.y < 5.0 && cdist > 0.01) {
-          const nx = cdx / cdist;
-          const nz = cdz / cdist;
-          const push = Math.max(14, mechaSpeed * 1.15);
-          car.vx += nx * push;
-          car.vz += nz * push;
-          car.vy = Math.max(car.vy, 5.5);
-          car.angVel += (nx * mechaVz - nz * mechaVx) * 0.45 + (Math.random() - 0.5) * 6;
-          car.launched = true;
-          spawnDebris(car.mesh.position, 5, 0.7);
+        const dx = ped.mesh.position.x - player.root.position.x;
+        const dz = ped.mesh.position.z - player.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 3.1 && player.root.position.y < 4.0) {
+          const pushX = dist > 0.01 ? dx / dist : Math.sin(player.root.rotation.y);
+          const pushZ = dist > 0.01 ? dz / dist : Math.cos(player.root.rotation.y);
+          ped.vx = pushX * 22;
+          ped.vz = pushZ * 22;
+          ped.vy = 13;
+          ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 18;
+          ped.ragdoll = true;
+          ped.panicTimer = 4.0;
           state.chaos += 10;
         }
       }
 
-      // Pedestrians with panic & ragdoll bounce
-      for (const ped of pedestrians) {
-        if (ped.panicTimer > 0) ped.panicTimer -= dt;
-
-        if (ped.ragdoll || ped.mesh.position.y > 0.88) {
-          ped.mesh.position.x += ped.vx * dt;
-          ped.mesh.position.z += ped.vz * dt;
-          ped.vy -= 26 * dt;
-          ped.mesh.position.y += ped.vy * dt;
-          ped.mesh.rotation.x += ped.rollVel * dt;
-
-          if (ped.mesh.position.y <= 0.85) {
-            ped.mesh.position.y = 0.85;
-            if (ped.vy < -3) {
-              ped.vy = -ped.vy * 0.4;
-              ped.vx *= 0.7;
-              ped.vz *= 0.7;
-            } else {
-              ped.vy = 0;
-              ped.vx *= Math.exp(-5 * dt);
-              ped.vz *= Math.exp(-5 * dt);
-              ped.rollVel *= Math.exp(-6 * dt);
-              if (Math.hypot(ped.vx, ped.vz) < 0.5) {
-                ped.ragdoll = false;
-                ped.mesh.rotation.x = 0;
-              }
-            }
-          }
-          resolveBuildingCollision(ped.mesh.position, 0.7);
-        } else if (ped.panicTimer > 0) {
-          const awayX = ped.mesh.position.x - player.root.position.x;
-          const awayZ = ped.mesh.position.z - player.root.position.z;
-          const len = Math.hypot(awayX, awayZ) || 1;
-          ped.mesh.position.x += (awayX / len) * 9.5 * dt;
-          ped.mesh.position.z += (awayZ / len) * 9.5 * dt;
-          ped.radius = Math.hypot(ped.mesh.position.x, ped.mesh.position.z);
-          ped.angle = Math.atan2(ped.mesh.position.z, ped.mesh.position.x);
-          resolveBuildingCollision(ped.mesh.position, 0.7);
-        } else {
-          ped.angle += ped.cruiseSpeed * dt;
-          ped.mesh.position.x = Math.cos(ped.angle) * ped.radius;
-          ped.mesh.position.z = Math.sin(ped.angle) * ped.radius;
-        }
-
-        const pdx = ped.mesh.position.x - player.root.position.x;
-        const pdz = ped.mesh.position.z - player.root.position.z;
-        const pdist = Math.hypot(pdx, pdz);
-        if (pdist < 2.6 && player.root.position.y < 3.5 && pdist > 0.01) {
-          ped.vx = (pdx / pdist) * Math.max(11, mechaSpeed * 0.9);
-          ped.vz = (pdz / pdist) * Math.max(11, mechaSpeed * 0.9);
-          ped.vy = 8.5;
-          ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 12;
-          ped.ragdoll = true;
-          ped.panicTimer = 3.5;
-          state.chaos += 5;
+      // Debris & Shockwaves Update
+      for (let i = debrisList.length - 1; i >= 0; i--) {
+        const d = debrisList[i];
+        d.life -= dt;
+        d.vy -= 28 * dt;
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        d.mesh.rotation.x += 8 * dt;
+        d.mesh.rotation.y += 6 * dt;
+        if (d.life <= 0) {
+          scene.remove(d.mesh);
+          debrisList.splice(i, 1);
         }
       }
 
-      // Debris physics
-      for (let i = debris.length - 1; i >= 0; i--) {
-        const db = debris[i];
-        db.life -= dt;
-        db.vy -= 26 * dt;
-        db.mesh.position.x += db.vx * dt;
-        db.mesh.position.y += db.vy * dt;
-        db.mesh.position.z += db.vz * dt;
-        db.mesh.rotation.x += db.rx * dt;
-        db.mesh.rotation.y += db.ry * dt;
-
-        if (db.mesh.position.y <= 0.32) {
-          db.mesh.position.y = 0.32;
-          db.vy = -db.vy * 0.42;
-          db.vx *= 0.75;
-          db.vz *= 0.75;
-        }
-        if (db.life <= 0) {
-          scene.remove(db.mesh);
-          debris.splice(i, 1);
-        }
-      }
-
-      // Shockwaves
       for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const sw = shockwaves[i];
-        sw.radius += 48 * dt;
-        sw.mesh.scale.setScalar(sw.radius);
-        sw.mat.opacity = Math.max(0, 0.85 * (1 - sw.radius / sw.maxRadius));
-        if (sw.radius >= sw.maxRadius) {
-          scene.remove(sw.mesh);
-          sw.mat.dispose();
-          shockwaves.splice(i, 1);
-        }
+        const s = shockwaves[i];
+        s.life -= dt;
+const progress = 1 - Math.max(0, s.life / s.maxLife);
+const currentR = 1 + (s.maxRadius - 1) * progress;
+s.mesh.scale.setScalar(currentR);
+s.mesh.material.opacity = (1 - progress) * 0.85;
+if (s.life <= 0) {
+scene.remove(s.mesh);
+shockwaves.splice(i, 1);
+}
+}
+// Projectiles Update
+for (let i = projectiles.length - 1; i >= 0; i--) {
+const p = projectiles[i];
+p.life -= dt;
+p.mesh.position.addScaledVector(p.vel, dt);
+let hit = p.life <= 0 || p.mesh.position.y <= 0.2;
+if (!hit && p.isPlayer) {
+if (state.rivalHp > 0 && p.mesh.position.distanceTo(rival.root.position.clone().add(new THREE.Vector3(0, 4.2, 0))) < 3.5) {
+state.rivalHp = Math.max(0, state.rivalHp - 10);
+state.chaos += 25;
+spawnDebris(p.mesh.position, 6, 0.8);
+hit = true;
+}
+for (const car of cars) {
+if (p.mesh.position.distanceTo(car.mesh.position) < 3.2) {
+const pushDir = p.vel.clone().setY(0).normalize();
+car.vx += pushDir.x * 22;
+car.vz += pushDir.z * 22;
+car.vy += 6.0;
+car.angVel += (Math.random() > 0.5 ? 1 : -1) * 10;
+car.launched = true;
+spawnDebris(p.mesh.position, 7, 0.9);
+state.chaos += 15;
+hit = true;
+break;
+}
+}
+if (!hit) {
+for (const ped of pedestrians) {
+if (p.mesh.position.distanceTo(ped.mesh.position) < 2.1) {
+const pushDir = p.vel.clone().setY(0).normalize();
+ped.vx = pushDir.x * 18;
+ped.vz = pushDir.z * 18;
+ped.vy = 11.5;
+ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 15;
+ped.ragdoll = true;
+ped.panicTimer = 4.0;
+state.chaos += 10;
+hit = true;
+break;
+}
+}
+}
+} else if (!hit && !p.isPlayer) {
+if (p.mesh.position.distanceTo(player.root.position.clone().add(new THREE.Vector3(0, 4.0, 0))) < 3.5) {
+state.playerHp = Math.max(0, state.playerHp - 6);
+spawnDebris(p.mesh.position, 4, 0.6);
+hit = true;
+}
+}
+if (hit) {
+scene.remove(p.mesh);
+projectiles.splice(i, 1);
+}
+}
+// 1. Mecha-Attached Orbit Camera: combines mecha facing angle + user's look offset
+targetPoint.set(
+player.root.position.x,
+player.root.position.y + 5.2,
+player.root.position.z
+);
+const totalCamYaw = player.root.rotation.y + state.camYaw;
+const cosPitch = Math.cos(state.camPitch);
+const sinPitch = Math.sin(state.camPitch);
+// Normalized direction from the mecha pivot toward the desired camera position
+camDir.set(
+-Math.sin(totalCamYaw) * cosPitch,
+sinPitch,
+-Math.cos(totalCamYaw) * cosPitch
+).normalize();
+// 2. Raycast Camera Collision against city buildings
+camRaycaster.set(targetPoint, camDir);
+camRaycaster.far = state.camDist;
+const hits = camRaycaster.intersectObjects(buildingMeshes, false);
+let targetCamDist = state.camDist;
+if (hits.length > 0) {
+// Pull camera 1.2 units in front of the wall so the near plane never clips inside
+targetCamDist = Math.max(3.5, hits[0].distance - 1.2);
+}
+// Snap in quickly when blocked by a wall, ease out smoothly when space opens up
+const distLerpSpeed = targetCamDist < currentCamDist ? 24 : 8;
+currentCamDist = THREE.MathUtils.lerp(currentCamDist, targetCamDist, 1 - Math.exp(-distLerpSpeed * dt));
+desiredCamPos.copy(targetPoint).addScaledVector(camDir, currentCamDist);
+desiredCamPos.y = Math.max(1.5, desiredCamPos.y);
+camera.position.lerp(desiredCamPos, 1 - Math.exp(-15 * dt));
+camera.lookAt(targetPoint);
+mechaHpEl.textContent = Mecha HP: ${state.playerHp};
+rivalHpEl.textContent = state.rivalHp > 0 ? Rival HP: ${state.rivalHp} : 'Rival HP: DOWN';
+chaosEl.textContent = Chaos Score: ${state.chaos};
+renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+});
+animate();
+          // 2. Raycast Camera Collision against city buildings
+      camRaycaster.set(targetPoint, camDir);
+      camRaycaster.far = state.camDist;
+      const hits = camRaycaster.intersectObjects(buildingMeshes, false);
+
+      let targetCamDist = state.camDist;
+      if (hits.length > 0) {
+        // Pull camera 1.2 units in front of the wall so the near plane never clips inside
+        targetCamDist = Math.max(3.5, hits[0].distance - 1.2);
       }
 
-      // Projectiles
-      for (let i = projectiles.length - 1; i >= 0; i--) {
-        const p = projectiles[i];
-        p.life -= dt;
-        p.mesh.position.addScaledVector(p.vel, dt);
+      // Snap in quickly when blocked by a wall, ease out smoothly when space opens up
+      const distLerpSpeed = targetCamDist < currentCamDist ? 24 : 8;
+      currentCamDist = THREE.MathUtils.lerp(currentCamDist, targetCamDist, 1 - Math.exp(-distLerpSpeed * dt));
 
-        let hit = p.life <= 0 || p.mesh.position.y <= 0;
-
-        if (!hit && p.isPlayer) {
-          if (state.rivalHp > 0 && p.mesh.position.distanceTo(rival.root.position.clone().add(new THREE.Vector3(0, 4.5, 0))) < 4.5) {
-            state.rivalHp = Math.max(0, state.rivalHp - 8);
-            if (state.rivalHp === 0) rival.root.rotation.z = Math.PI / 2;
-            spawnDebris(p.mesh.position, 6, 0.8);
-            hit = true;
-          }
-          for (const car of cars) {
-            if (p.mesh.position.distanceTo(car.mesh.position) < 3.2) {
-              const pushDir = p.vel.clone().setY(0).normalize();
-              car.vx += pushDir.x * 22;
-              car.vz += pushDir.z * 22;
-              car.vy += 6.0;
-              car.angVel += (Math.random() > 0.5 ? 1 : -1) * 10;
-              car.launched = true;
-              spawnDebris(p.mesh.position, 7, 0.9);
-              state.chaos += 15;
-              hit = true;
-              break;
-            }
-          }
-          if (!hit) {
-            for (const ped of pedestrians) {
-              if (p.mesh.position.distanceTo(ped.mesh.position) < 2.1) {
-                const pushDir = p.vel.clone().setY(0).normalize();
-                ped.vx = pushDir.x * 18;
-                ped.vz = pushDir.z * 18;
-                ped.vy = 11.5;
-                ped.rollVel = (Math.random() > 0.5 ? 1 : -1) * 15;
-                ped.ragdoll = true;
-                ped.panicTimer = 4.0;
-                state.chaos += 10;
-                hit = true;
-                break;
-              }
-            }
-          }
-        } else if (!hit && !p.isPlayer) {
-          if (p.mesh.position.distanceTo(player.root.position.clone().add(new THREE.Vector3(0, 4.0, 0))) < 3.5) {
-            state.playerHp = Math.max(0, state.playerHp - 6);
-            spawnDebris(p.mesh.position, 4, 0.6);
-            hit = true;
-          }
-        }
-
-        if (hit) {
-          scene.remove(p.mesh);
-          projectiles.splice(i, 1);
-        }
-      }
-
-      // Camera stays locked to state.camYaw & state.camPitch as mecha moves
-      const targetPoint = player.root.position.clone().add(new THREE.Vector3(0, 5.2, 0));
-      const horizDist = Math.cos(state.camPitch) * state.camDist;
-      const vertDist = Math.sin(state.camPitch) * state.camDist;
-
-      const desiredCamPos = new THREE.Vector3(
-        targetPoint.x - Math.sin(state.camYaw) * horizDist,
-        targetPoint.y + vertDist,
-        targetPoint.z - Math.cos(state.camYaw) * horizDist
-      );
+      desiredCamPos.copy(targetPoint).addScaledVector(camDir, currentCamDist);
       desiredCamPos.y = Math.max(1.5, desiredCamPos.y);
 
-      camera.position.lerp(desiredCamPos, 1 - Math.exp(-12 * dt));
+      camera.position.lerp(desiredCamPos, 1 - Math.exp(-15 * dt));
       camera.lookAt(targetPoint);
 
       mechaHpEl.textContent = `Mecha HP: ${state.playerHp}`;
