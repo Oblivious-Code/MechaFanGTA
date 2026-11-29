@@ -64,7 +64,7 @@
     <div class="hud-top">
       <div class="stat-box">
         <span class="badge">MECHA SANDBOX</span>
-        <div id="status-text">Loading mecha models...</div>
+        <div id="status-text">Loading mecha and car models...</div>
       </div>
       <div class="stat-box right">
         <div id="mecha-hp">Mecha HP: 100</div>
@@ -92,6 +92,10 @@
 
     const PLAYER_MODEL = 'https://files.catbox.moe/pvvtbb.glb';
     const ENEMY_MODEL = 'https://files.catbox.moe/nwo68q.glb';
+    const CAR_MODELS = [
+      'https://files.catbox.moe/u2pwfk.glb',
+      'https://files.catbox.moe/wvi419.glb'
+    ];
 
     // Customize model colors and animation clip preferences here.
     const PLAYER_STYLE = {
@@ -318,26 +322,137 @@
     rival.root.position.set(0, 0, -45);
     scene.add(rival.root);
 
-    // Traffic
+    // Traffic with GLB models + unique random colors per car
     const cars = [];
-    const carGeo = new THREE.BoxGeometry(2.3, 1.35, 4.3);
-    const carColors = [0xf59e0b, 0x10b981, 0xec4899, 0xe2e8f0, 0x6366f1];
+    const fallbackCarGeo = new THREE.BoxGeometry(2.3, 1.35, 4.3);
+    const carTemplates = [];
+    let carsLoaded = false;
 
+    function getDistinctRandomColor(usedHues) {
+      let hue = Math.random();
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const candidate = (Math.random() + attempt * 0.23) % 1;
+        const tooClose = usedHues.some((h) => {
+          const diff = Math.abs(h - candidate);
+          return Math.min(diff, 1 - diff) < 0.08;
+        });
+        if (!tooClose) {
+          hue = candidate;
+          break;
+        }
+      }
+      usedHues.push(hue);
+      const saturation = 0.65 + Math.random() * 0.3;
+      const lightness = 0.42 + Math.random() * 0.24;
+      return new THREE.Color().setHSL(hue, saturation, lightness);
+    }
+
+    function normalizeCarTemplate(rawScene, targetLength = 4.3) {
+      const wrapper = new THREE.Group();
+      const model = rawScene.clone(true);
+      model.updateMatrixWorld(true);
+
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      const maxSpan = Math.max(size.x, size.z) || 1;
+      model.scale.multiplyScalar(targetLength / maxSpan);
+
+      model.updateMatrixWorld(true);
+      const fitted = new THREE.Box3().setFromObject(model);
+      const center = fitted.getCenter(new THREE.Vector3());
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= fitted.min.y;
+
+      model.traverse((part) => {
+        if (part.isMesh) {
+          part.castShadow = part.receiveShadow = true;
+        }
+      });
+
+      wrapper.add(model);
+      return wrapper;
+    }
+
+    function applyRandomColorToCarMesh(carObject, color) {
+      carObject.traverse((part) => {
+        if (!part.isMesh || !part.material) return;
+        const tag = `${part.name || ''} ${part.material.name || ''}`.toLowerCase();
+        const skipPart =
+          tag.includes('glass') ||
+          tag.includes('window') ||
+          tag.includes('windshield') ||
+          tag.includes('tire') ||
+          tag.includes('wheel') ||
+          tag.includes('rubber') ||
+          tag.includes('light') ||
+          tag.includes('lamp') ||
+          tag.includes('headlight') ||
+          tag.includes('taillight');
+
+        if (skipPart) return;
+
+        const paintMat = (mat) => {
+          const cloned = mat.clone();
+          if (cloned.color) {
+            cloned.color.copy(color);
+          }
+          return cloned;
+        };
+
+        part.material = Array.isArray(part.material)
+          ? part.material.map(paintMat)
+          : paintMat(part.material);
+      });
+    }
+
+    async function loadCarTemplates(urls) {
+      const results = await Promise.allSettled(
+        urls.map(
+          (url) =>
+            new Promise((resolve, reject) => {
+              loader.load(url, (gltf) => resolve(normalizeCarTemplate(gltf.scene)), undefined, reject);
+            })
+        )
+      );
+      for (const res of results) {
+        if (res.status === 'fulfilled') {
+          carTemplates.push(res.value);
+        } else {
+          console.error('Could not load car GLB:', res.reason);
+        }
+      }
+      carsLoaded = true;
+    }
+
+    function buildCarVisual(randomColor) {
+      if (carTemplates.length > 0) {
+        const template = carTemplates[Math.floor(Math.random() * carTemplates.length)];
+        const carObj = template.clone(true);
+        applyRandomColorToCarMesh(carObj, randomColor);
+        return carObj;
+      }
+      const fallback = new THREE.Mesh(
+        fallbackCarGeo,
+        new THREE.MeshStandardMaterial({ color: randomColor, roughness: 0.35, metalness: 0.2 })
+      );
+      fallback.position.y = 0.68;
+      fallback.castShadow = fallback.receiveShadow = true;
+      return fallback;
+    }
+
+    const usedCarHues = [];
     for (let i = 0; i < 20; i++) {
       const horizontal = i % 2 === 0;
       const lane = ((i % 5) - 2) * 36 + 18;
-      const car = new THREE.Mesh(
-        carGeo,
-        new THREE.MeshStandardMaterial({
-          color: carColors[i % carColors.length], roughness: 0.35, metalness: 0.2
-        })
-      );
-      car.castShadow = car.receiveShadow = true;
+      const carColor = getDistinctRandomColor(usedCarHues);
+      const car = buildCarVisual(carColor);
+
       if (horizontal) {
-        car.position.set((i * 19) % 160 - 80, 0.68, lane);
+        car.position.set((i * 19) % 160 - 80, 0, lane);
         car.rotation.y = Math.PI / 2;
       } else {
-        car.position.set(lane, 0.68, (i * 23) % 160 - 80);
+        car.position.set(lane, 0, (i * 23) % 160 - 80);
       }
       scene.add(car);
       cars.push({
@@ -345,6 +460,26 @@
         cruiseSpeed: 12 + i % 6, vx: 0, vy: 0, vz: 0, angVel: 0, launched: false
       });
     }
+
+    loadCarTemplates(CAR_MODELS).then(() => {
+      if (!carTemplates.length) {
+        statusEl.textContent = 'Car GLBs failed — using fallback car boxes.';
+        return;
+      }
+      const refreshedHues = [];
+      for (const car of cars) {
+        const prevPos = car.mesh.position.clone();
+        const prevRotY = car.mesh.rotation.y;
+        scene.remove(car.mesh);
+
+        const nextMesh = buildCarVisual(getDistinctRandomColor(refreshedHues));
+        nextMesh.position.copy(prevPos);
+        nextMesh.position.y = Math.max(0, prevPos.y - 0.68);
+        nextMesh.rotation.y = prevRotY;
+        scene.add(nextMesh);
+        car.mesh = nextMesh;
+      }
+    });
 
     // Pedestrians
     const pedestrians = [];
@@ -699,15 +834,15 @@
 
       // Car movement, collisions and knockback
       for (const car of cars) {
-        if (car.launched || Math.hypot(car.vx, car.vz) > 0.4 || car.mesh.position.y > 0.72) {
+        if (car.launched || Math.hypot(car.vx, car.vz) > 0.4 || car.mesh.position.y > 0.04) {
           car.mesh.position.x += car.vx * dt;
           car.mesh.position.z += car.vz * dt;
           car.vy -= 28 * dt;
           car.mesh.position.y += car.vy * dt;
           car.mesh.rotation.y += car.angVel * dt;
 
-          if (car.mesh.position.y <= 0.68) {
-            car.mesh.position.y = 0.68;
+          if (car.mesh.position.y <= 0) {
+            car.mesh.position.y = 0;
             if (car.vy < -3) car.vy = -car.vy * 0.35;
             else car.vy = 0;
           }
@@ -929,7 +1064,7 @@
         ? `Rival HP: ${state.rivalHp}`
         : 'Rival HP: DOWN';
       chaosEl.textContent = `Chaos Score: ${state.chaos}`;
-      if (player.loaded && rival.loaded && !statusEl.textContent.includes('placeholder')) {
+      if (player.loaded && rival.loaded && carsLoaded && !statusEl.textContent.includes('failed')) {
         statusEl.textContent = 'Smash traffic, launch crowds & duel Rival';
       }
 
