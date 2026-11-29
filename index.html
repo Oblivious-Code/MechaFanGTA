@@ -93,6 +93,25 @@
     const PLAYER_MODEL = 'https://files.catbox.moe/pvvtbb.glb';
     const ENEMY_MODEL = 'https://files.catbox.moe/nwo68q.glb';
 
+    // Customize model colors and animation clip preferences here.
+    const PLAYER_STYLE = {
+      tint: 0x38bdf8,
+      tintStrength: 0.45,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.12,
+      animPattern: /walk|run/i,
+      animIndex: 0
+    };
+
+    const ENEMY_STYLE = {
+      tint: 0xef4444,
+      tintStrength: 0.55,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.18,
+      animPattern: /attack|run|walk|idle/i,
+      animIndex: 0
+    };
+
     const container = document.querySelector('#game-container');
     const lookZone = document.querySelector('#look-zone');
     const joystickZone = document.querySelector('#joystick-zone');
@@ -161,14 +180,52 @@
     // Load GLBs inside movement-compatible root groups.
     const loader = new GLTFLoader();
 
-    function createMecha(url, tint, scale, label) {
+    function selectClip(animations, style) {
+      if (!animations || !animations.length) return null;
+      if (style.animPattern) {
+        const matched = animations.find(a => style.animPattern.test(a.name));
+        if (matched) return matched;
+      }
+      const safeIndex = THREE.MathUtils.clamp(style.animIndex ?? 0, 0, animations.length - 1);
+      return animations[safeIndex];
+    }
+
+    function createMecha(url, style, scale, label, autoPlayAnim = false) {
       const root = new THREE.Group();
       const visual = new THREE.Group();
       root.add(visual);
 
       const actor = {
-        root, visual, leftLeg: null, rightLeg: null,
-        mixer: null, walkAction: null, fallbackWalk: true, loaded: false
+        root,
+        visual,
+        mixer: null,
+        actions: [],
+        activeAction: null,
+        fallbackWalk: true,
+        loaded: false
+      };
+
+      actor.setAnimationByIndex = (index) => {
+        if (!actor.mixer || !actor.actions.length) return false;
+        const idx = THREE.MathUtils.clamp(index, 0, actor.actions.length - 1);
+        const nextAction = actor.actions[idx];
+        if (actor.activeAction && actor.activeAction !== nextAction) {
+          actor.activeAction.fadeOut(0.2);
+        }
+        nextAction.reset().fadeIn(0.2).play();
+        nextAction.paused = false;
+        actor.activeAction = nextAction;
+        return true;
+      };
+
+      actor.setAnimationByName = (nameOrRegex) => {
+        if (!actor.actions.length) return false;
+        const idx = actor.actions.findIndex(({ clip }) =>
+          nameOrRegex instanceof RegExp
+            ? nameOrRegex.test(clip.name)
+            : clip.name.toLowerCase() === String(nameOrRegex).toLowerCase()
+        );
+        return idx >= 0 ? actor.setAnimationByIndex(idx) : false;
       };
 
       loader.load(url, (gltf) => {
@@ -186,28 +243,46 @@
         model.position.z -= center.z;
         model.position.y -= fitted.min.y;
 
+        const tintColor = new THREE.Color(style.tint);
+        const emissiveColor = new THREE.Color(style.emissive ?? style.tint);
+
         model.traverse((part) => {
           if (!part.isMesh) return;
           part.castShadow = part.receiveShadow = true;
 
-          const tintMaterial = (material) => {
+          const styleMaterial = (material) => {
             const copy = material.clone();
-            if (copy.color) copy.color.lerp(new THREE.Color(tint), 0.16);
+            if (copy.color) {
+              copy.color.lerp(tintColor, style.tintStrength ?? 0.35);
+            }
+            if ('emissive' in copy && style.emissiveIntensity) {
+              copy.emissive.copy(emissiveColor);
+              copy.emissiveIntensity = style.emissiveIntensity;
+            }
             return copy;
           };
+
           part.material = Array.isArray(part.material)
-            ? part.material.map(tintMaterial)
-            : tintMaterial(part.material);
+            ? part.material.map(styleMaterial)
+            : styleMaterial(part.material);
         });
 
         visual.add(model);
 
         if (gltf.animations.length) {
+          console.log(`[${label}] animations:`, gltf.animations.map((a, i) => `${i}: ${a.name || '(unnamed)'}`));
           actor.mixer = new THREE.AnimationMixer(model);
-          const clip = gltf.animations.find(a => /walk|run/i.test(a.name)) || gltf.animations[0];
-          actor.walkAction = actor.mixer.clipAction(clip);
-          actor.walkAction.play();
-          actor.walkAction.paused = true;
+          actor.actions = gltf.animations.map((clip) => ({
+            clip,
+            action: actor.mixer.clipAction(clip)
+          }));
+
+          const chosenClip = selectClip(gltf.animations, style);
+          const chosenIndex = Math.max(0, gltf.animations.indexOf(chosenClip));
+          const action = actor.actions[chosenIndex].action;
+          action.play();
+          action.paused = !autoPlayAnim;
+          actor.activeAction = action;
           actor.fallbackWalk = false;
         }
 
@@ -219,7 +294,12 @@
         const height = 7 * scale;
         const placeholder = new THREE.Mesh(
           new THREE.BoxGeometry(2.4, height, 2.4),
-          new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45 })
+          new THREE.MeshStandardMaterial({
+            color: style.tint,
+            emissive: style.emissive ?? 0x000000,
+            emissiveIntensity: style.emissiveIntensity ?? 0,
+            roughness: 0.45
+          })
         );
         placeholder.position.y = height / 2;
         placeholder.castShadow = placeholder.receiveShadow = true;
@@ -230,11 +310,11 @@
       return actor;
     }
 
-    const player = createMecha(PLAYER_MODEL, 0x38bdf8, 1, 'Player');
+    const player = createMecha(PLAYER_MODEL, PLAYER_STYLE, 1, 'Player', false);
     player.root.position.set(0, 0, 10);
     scene.add(player.root);
 
-    const rival = createMecha(ENEMY_MODEL, 0xef4444, 1.15, 'Rival');
+    const rival = createMecha(ENEMY_MODEL, ENEMY_STYLE, 1.15, 'Rival', true);
     rival.root.position.set(0, 0, -45);
     scene.add(rival.root);
 
@@ -327,7 +407,7 @@
     const state = {
       playerHp: 100, rivalHp: 100, chaos: 0, playerVy: 0, grounded: true,
       fireCooldown: 0, slamCooldown: 0, rivalFireCooldown: 1.5,
-      walkPhase: 0, joyX: 0, joyY: 0, boosting: false,
+      walkPhase: 0, rivalPhase: 0, joyX: 0, joyY: 0, boosting: false,
       camYaw: 0, camPitch: 0.42, camDist: 26,
       smoothYaw: 0, smoothPitch: 0.42
     };
@@ -558,16 +638,23 @@
         state.walkPhase = 0;
       }
 
-      if (player.mixer) {
-        player.walkAction.paused = mag <= 0.06;
-        if (mag > 0.06) player.walkAction.timeScale = state.boosting ? 1.5 : 1;
+      if (player.mixer && player.activeAction) {
+        player.activeAction.paused = mag <= 0.06;
+        if (mag > 0.06) player.activeAction.timeScale = state.boosting ? 1.5 : 1;
         player.mixer.update(dt);
       } else if (player.fallbackWalk) {
         player.visual.position.y = mag > 0.06 ? Math.abs(Math.sin(state.walkPhase)) * 0.16 : 0;
         player.visual.rotation.z = mag > 0.06 ? Math.sin(state.walkPhase) * 0.035 : 0;
       }
 
-      if (rival.mixer) rival.mixer.update(dt);
+      state.rivalPhase += dt * (state.rivalHp > 0 ? 7 : 1.5);
+      if (rival.mixer) {
+        if (rival.activeAction) rival.activeAction.paused = state.rivalHp <= 0;
+        rival.mixer.update(dt);
+      } else if (rival.fallbackWalk && state.rivalHp > 0) {
+        rival.visual.position.y = Math.abs(Math.sin(state.rivalPhase)) * 0.18;
+        rival.visual.rotation.x = Math.sin(state.rivalPhase * 0.5) * 0.04;
+      }
 
       const wasAirborne = !state.grounded;
       state.playerVy -= 36 * dt;
