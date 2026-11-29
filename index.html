@@ -64,7 +64,7 @@
     <div class="hud-top">
       <div class="stat-box">
         <span class="badge">MECHA SANDBOX</span>
-        <div id="status-text">Smash traffic, launch crowds & duel Rival</div>
+        <div id="status-text">Loading mecha models...</div>
       </div>
       <div class="stat-box right">
         <div id="mecha-hp">Mecha HP: 100</div>
@@ -90,8 +90,8 @@
     import { GLTFLoader } from
       'https://unpkg.com/three@0.169.0/examples/jsm/loaders/GLTFLoader.js';
 
-    const PLAYER_MODEL = 'https://n.uguu.se/tGDYkOdMeSsN.glb';
-    const ENEMY_MODEL = 'https://n.uguu.se/ASyVrrvFXCAz.glb';
+    const PLAYER_MODEL = 'https://files.catbox.moe/pvvtbb.glb';
+    const ENEMY_MODEL = 'https://files.catbox.moe/nwo68q.glb';
 
     const container = document.querySelector('#game-container');
     const lookZone = document.querySelector('#look-zone');
@@ -161,7 +161,7 @@
     // Load GLBs inside movement-compatible root groups.
     const loader = new GLTFLoader();
 
-    function createMecha(url, tint, scale) {
+    function createMecha(url, tint, scale, label) {
       const root = new THREE.Group();
       const visual = new THREE.Group();
       root.add(visual);
@@ -213,18 +213,28 @@
 
         actor.loaded = true;
       }, undefined, (error) => {
-        console.error('Could not load model:', url, error);
-        statusEl.textContent = 'Model failed to load. Check the model links or CORS settings.';
+        console.error(`Could not load ${label} model:`, url, error);
+        statusEl.textContent = `${label} GLB failed — using placeholder mesh.`;
+
+        const height = 7 * scale;
+        const placeholder = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, height, 2.4),
+          new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45 })
+        );
+        placeholder.position.y = height / 2;
+        placeholder.castShadow = placeholder.receiveShadow = true;
+        visual.add(placeholder);
+        actor.loaded = true;
       });
 
       return actor;
     }
 
-    const player = createMecha(PLAYER_MODEL, 0x38bdf8, 1);
+    const player = createMecha(PLAYER_MODEL, 0x38bdf8, 1, 'Player');
     player.root.position.set(0, 0, 10);
     scene.add(player.root);
 
-    const rival = createMecha(ENEMY_MODEL, 0xef4444, 1.15);
+    const rival = createMecha(ENEMY_MODEL, 0xef4444, 1.15, 'Rival');
     rival.root.position.set(0, 0, -45);
     scene.add(rival.root);
 
@@ -548,7 +558,6 @@
         state.walkPhase = 0;
       }
 
-      // Play embedded GLB walk animation, or use a whole-model fallback.
       if (player.mixer) {
         player.walkAction.paused = mag <= 0.06;
         if (mag > 0.06) player.walkAction.timeScale = state.boosting ? 1.5 : 1;
@@ -636,7 +645,7 @@
           car.vx += dx / distance * Math.max(14, mechaSpeed * 1.15);
           car.vz += dz / distance * Math.max(14, mechaSpeed * 1.15);
           car.vy = Math.max(car.vy, 5.5);
-          car.angVel += (Math.random() - 0.5) * 6;
+          car.angVel += (Math.random() > 0.5 ? 1 : -1) * 6;
           car.launched = true;
           spawnDebris(car.mesh.position, 5, 0.7);
           state.chaos += 10;
@@ -833,7 +842,9 @@
         ? `Rival HP: ${state.rivalHp}`
         : 'Rival HP: DOWN';
       chaosEl.textContent = `Chaos Score: ${state.chaos}`;
-      if (player.loaded && rival.loaded) statusEl.textContent = 'Smash traffic, launch crowds & duel Rival';
+      if (player.loaded && rival.loaded && !statusEl.textContent.includes('placeholder')) {
+        statusEl.textContent = 'Smash traffic, launch crowds & duel Rival';
+      }
 
       renderer.render(scene, camera);
     }
